@@ -3508,6 +3508,13 @@ html, body {
   gap: 10px;
 }
 
+/* Quiet "ended by mistake?" revert under the Full Time actions — editor-only. */
+.ft-reopen {
+  display: block;
+  margin: 14px auto 0;
+  font-size: 0.85rem;
+}
+
 /* ── Tutorial screen ─────────────────────────────────────────────── */
 
 .tutorial-wrap {

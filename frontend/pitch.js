@@ -1247,7 +1247,9 @@ function syncBackLabels() {
   const toLobby = state.pitchBackContext === "tournament" && state.activeTournamentId;
   const label = toLobby ? "◀ Tournament" : "◀ Matches";
   document.getElementById("btn-pitch-back").textContent = label;
-  document.getElementById("btn-review-back").textContent = label;
+  // A finished match's review came from its Full Time card, so send "◀" back there.
+  const reviewToFulltime = state.matchData?.match?.status === "completed" && state.reviewMode === "single";
+  document.getElementById("btn-review-back").textContent = reviewToFulltime ? "◀ Full Time" : label;
 }
 
 function renderReview() {
@@ -1257,6 +1259,9 @@ function renderReview() {
   const dateStr = date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
   document.getElementById("review-title").textContent = `${dateStr} · vs ${match.opponent || "Unknown"}`;
   document.getElementById("review-actions-single").hidden = false;
+  // A finished match can be reviewed read-only but not started from here — the
+  // coach reaches this grid from the Full Time card, and "◀" goes back to it.
+  document.getElementById("btn-review-start").hidden = match.status === "completed";
   renderReviewMark("match", match.tournament_id ? null : match);
 
   // What the "Share" button turns into a PNG (see plan-image.js). Set here, not
@@ -1525,6 +1530,12 @@ document.getElementById("btn-review-start").addEventListener("click", () => {
 });
 
 document.getElementById("btn-review-back").addEventListener("click", () => {
+  // Reviewing a FINISHED match? "◀" returns to its Full Time result card, which is
+  // where the coach came from (openMatch lands a completed match there).
+  if (state.matchData?.match?.status === "completed" && state.reviewMode === "single") {
+    showFulltime();
+    return;
+  }
   if (state.reviewMode === "tournament-all" ||
       (state.pitchBackContext === "tournament" && state.activeTournamentId)) {
     loadTournamentLobby(state.activeTournamentId);
@@ -2478,6 +2489,31 @@ document.getElementById("ft-hide-score").addEventListener("change", async e => {
 document.getElementById("btn-ft-pitch").addEventListener("click", () => {
   // Browse the finished match's slots on the pitch; the "◀ Full Time" pill returns.
   enterPitchView(state.matchData);
+});
+
+document.getElementById("btn-ft-review").addEventListener("click", () => {
+  // The per-player end-of-match review (plan grid + slots-per-player totals). Read-only
+  // for a finished match; "◀" on that screen returns to this result card.
+  enterReviewView(state.matchData);
+});
+
+document.getElementById("btn-ft-reopen").addEventListener("click", async () => {
+  if (!state.planEditable) return;
+  if (!confirm(
+    "Reopen this match?\n\nIt goes back to the plan so you can edit, regenerate or start "
+    + "it again. The score you recorded is kept."
+  )) return;
+  try {
+    await api.reopenMatch(state.matchData.match.id);
+    state.matchData.match.status = "planned";
+    state.matchStarted = false;
+    state.liveSlot = 0;
+    clearMatchTimer();
+    enterReviewView(state.matchData);
+    showToast("Match reopened — edit or start it again.");
+  } catch (err) {
+    alert("Could not reopen the match: " + err.message);
+  }
 });
 
 document.getElementById("btn-ft-done").addEventListener("click", async () => {

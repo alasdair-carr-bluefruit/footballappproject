@@ -193,6 +193,37 @@ def test_update_progress(client: TestClient, squad_10: None) -> None:
     assert resp.json()["status"] == "completed"
 
 
+def test_reopen_completed_match(client: TestClient, squad_10: None) -> None:
+    """A match ended by accident can be reopened: completed → planned, slot reset,
+    recorded goals kept."""
+    match_id = client.post("/api/matches/", json={"date": "2026-03-25"}).json()["id"]
+    client.post(f"/api/matches/{match_id}/rotation")
+    client.post(f"/api/matches/{match_id}/start")
+    scorer = client.get(f"/api/matches/{match_id}").json()["slots"][0]["lineup"]["GK"]["name"]
+    client.post(f"/api/matches/{match_id}/goals", json={"goals": {scorer: 1}})
+    client.post(f"/api/matches/{match_id}/progress", json={"current_slot": 7, "status": "completed"})
+
+    resp = client.post(f"/api/matches/{match_id}/reopen")
+    assert resp.status_code == 200
+    assert resp.json() == {"status": "planned", "current_slot": 0}
+
+    data = client.get(f"/api/matches/{match_id}").json()
+    assert data["match"]["status"] == "planned"
+    assert data["goals"].get(scorer) == 1  # the recorded goal survives the reopen
+    # ...and it can be started again from the top.
+    assert client.post(f"/api/matches/{match_id}/start").json()["status"] == "in_progress"
+
+
+def test_reopen_rejects_a_match_that_is_not_completed(client: TestClient, squad_10: None) -> None:
+    match_id = client.post("/api/matches/", json={"date": "2026-03-25"}).json()["id"]
+    client.post(f"/api/matches/{match_id}/rotation")
+    # Planned → 400
+    assert client.post(f"/api/matches/{match_id}/reopen").status_code == 400
+    # In-progress → 400 (use unstart for that)
+    client.post(f"/api/matches/{match_id}/start")
+    assert client.post(f"/api/matches/{match_id}/reopen").status_code == 400
+
+
 # ── Remove / reinstate player tests ───────────────────────────────────────────
 
 def test_remove_player_from_match(client: TestClient, squad_10: None) -> None:
