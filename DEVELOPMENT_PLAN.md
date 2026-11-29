@@ -132,6 +132,32 @@ first, then value × effort. Details for each are in the tier sections further d
 9. Then **T3.2 P3** (comments + proposals) or **T3.1** per-quarter formation in tinker, depending on
    which a coach asks for first. Open question for the owner: should assistants be able to *run*
    (not edit) any match on matchday? Today only the plan owner or head coach can.
+10. **Tinker in the plan (review) view — 🟢 BUILT on `staging` 2026-11-29 (SW v79), awaiting owner
+    test → `main`.** *Coach request.* A Tinker toggle on the single-match review **and** each
+    tournament "Review all plans" card: tap a player cell to open the swap picker, tap two quarter
+    headers to swap whole line-ups (both now behind the toggle). Local-only edits, live per-player
+    totals that go red on the existing fair-share rule, shown in both flows. Swap picker also
+    improved: "Replace <name>" + a "<quarter> · <position>" reminder, bench subs first (Signal-Lime
+    accent), then on-pitch rearrange options ordered GK→DEF→MID→ATT. Frontend-only; e2e parity tests.
+11. **Configurable rotations per period (slots per quarter/half) — 🔜 THIS WEEK (owner request
+    2026-11-29).** Today every period is hard-split into exactly **2** slots (start + one mid-period
+    sub); let the coach choose (e.g. 1 = no mid-period sub, 2 = today, 3 = two subs). **Scope the
+    ripple before building:** the `slot_index % 2 == 0` period-boundary rule is wired through the
+    engine, pitch rendering, period labels (`periodLabel` → `Qna`/`Qnb`), mid-period vs break sub
+    caps, and the plan grid's 4-slot `CHUNK` split. Additive migration for the new per-match field;
+    season⇄tournament parity; pin the slot-index maths with BDD first. Goes via `staging`
+    (engine + `backend/**`).
+12. **Finished-match review + un-finish (accidental end) — 🔜 near-term (owner request 2026-11-29).**
+    *"Coaches playing may accidentally start then end the match."* Two parts:
+    - **Reach the end-of-match review easily for past matches.** Reopening a completed match lands
+      on the Full Time result card (score/scorers/share); the per-player end-of-match review (plan
+      grid + slot/goal totals) is only reachable via "View on pitch". Surface it directly from the
+      result card.
+    - **An obvious "Reopen / edit" on a finished match.** Today `unstart` (→ planned) is only offered
+      while `in_progress` at slot 0 (`btn-return-plan` hides once `completed`), and the backend
+      `unstart` endpoint rejects a completed match — so a match ended by accident has **no way back**.
+      Add a clear "Reopen match" affordance on the Full Time screen, behind a confirm, and allow
+      `completed → planned` (or a dedicated reopen endpoint). Goes via `staging` (`backend/api`).
 
 
 ## Backlog (unordered — ▶ Next up says what's next)
