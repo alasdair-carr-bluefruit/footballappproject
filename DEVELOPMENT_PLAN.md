@@ -145,6 +145,30 @@ first, then value × effort. Details for each are in the tier sections further d
     sub points, …) and **show minutes per slot** (e.g. a 30-min half ÷ 3 = 10-min slots) on setup +
     the plan. Real coach feedback: wanted 10-min slots in a 30-min half.
 
+    **Why this matters (real case, 2026-11-29):** a coach whose league plays **quarters** had no way
+    to say "I sub once per quarter", so he set the match up as **2 Halves × 10 min** to force 4 slots —
+    and every minutes figure in the stats came out wrong (the stored 20-min match didn't match his real
+    game). Nothing was broken; the app just couldn't represent what he runs. This is the gap item 1 closes.
+
+    **UX principle (owner, 2026-11-29): slots are their own choice, separate from quarters-vs-halves.**
+    Two independent dimensions on the setup form:
+    - **Period structure (quarters / halves)** — defines the natural breaks, period labels, the match
+      clock, and the keeper-change points. Unchanged.
+    - **How many slots/subs** — "how often do you rotate?", presented in a coach's words (e.g. *"Sub
+      how many times per quarter?"* → 1 = only at the break, 2 = once mid-quarter, …), with a **live
+      readout: "N slots total · M min each"** so a mis-set match (20-min total on a 40-min game) is
+      obvious at a glance. Structurally this is still `slots_per_period` (slots must nest inside
+      periods so the keeper + clock stay per-period), but it must *read* as a standalone sub-frequency
+      control, not "advanced period maths".
+
+    **Also raised (owner, 2026-11-29) — edit match length on a finished match.** A coach who mis-set
+    the length wants to correct it *after* full time and have the stats re-derive, without redoing the
+    match. Changing only `quarter_length_mins` on a completed match is safe (it doesn't change the slot
+    structure, just minutes-per-slot in `analytics`). Smallest version: a narrow "edit match length"
+    on the Full Time card (or via the existing reopen → edit → it's planned again). Decide during build;
+    keep it to length-only on a completed match (changing slot count/periods would invalidate the
+    recorded plan). Small follow-on to the finished-match work (item 12).
+
     **Locked decisions (owner, 2026-11-29):**
     - **Keeper changes only at period boundaries, never between slots within a period.** This is
       already the invariant ("GK never changes mid-period"); with N slots it means *one keeper per
@@ -180,8 +204,9 @@ first, then value × effort. Details for each are in the tier sections further d
       `livePeriod` (`:527`, `/2` → `/slotsPerPeriod`), `slotLabels`/`periodLabel` (`:92,502`, a/b → N
       suffixes or minute labels), the `% 2` sub-arrow/next-period/new-period-hint cues (`:739,977,1563`),
       and `plan-image.js` + `pitch.js` plan-grid `CHUNK=4` (derive from `slots_per_period`, group by
-      periods). Add the **slots-per-period control + derived "minutes per slot"** to `setup-form.js`
-      (next to periods/length) and thread the field through `season.js`'s create payload.
+      periods). Add the **sub-frequency control** to `setup-form.js` — its own row, coach-worded ("Sub
+      how many times per quarter?"), *separate* from the quarters/halves picker, with a live **"N slots
+      total · M min each"** readout (also on the plan); thread the field through `season.js`'s payload.
     - **5. Tests to rewrite** (they hard-code 8/4/2): BDD `substitution_rules.feature`,
       `rotation_generation.feature`, `match_lifecycle.feature`; unit `test_game_config.py`,
       `test_match_service.py`, `test_validator_direct.py`, `test_fairness.py`, `test_soft_warnings.py`.
