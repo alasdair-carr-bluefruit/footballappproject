@@ -141,23 +141,64 @@ first, then value × effort. Details for each are in the tier sections further d
     accent), then on-pitch rearrange options ordered GK→DEF→MID→ATT. Frontend-only; e2e parity tests.
 11. **Configurable rotations per period (slots per quarter/half) — 🔜 THIS WEEK (owner request
     2026-11-29).** Today every period is hard-split into exactly **2** slots (start + one mid-period
-    sub); let the coach choose (e.g. 1 = no mid-period sub, 2 = today, 3 = two subs). **Scope the
-    ripple before building:** the `slot_index % 2 == 0` period-boundary rule is wired through the
-    engine, pitch rendering, period labels (`periodLabel` → `Qna`/`Qnb`), mid-period vs break sub
-    caps, and the plan grid's 4-slot `CHUNK` split. Additive migration for the new per-match field;
-    season⇄tournament parity; pin the slot-index maths with BDD first. Goes via `staging`
-    (engine + `backend/**`).
-12. **Finished-match review + un-finish (accidental end) — 🔜 near-term (owner request 2026-11-29).**
-    *"Coaches playing may accidentally start then end the match."* Two parts:
-    - **Reach the end-of-match review easily for past matches.** Reopening a completed match lands
-      on the Full Time result card (score/scorers/share); the per-player end-of-match review (plan
-      grid + slot/goal totals) is only reachable via "View on pitch". Surface it directly from the
-      result card.
-    - **An obvious "Reopen / edit" on a finished match.** Today `unstart` (→ planned) is only offered
-      while `in_progress` at slot 0 (`btn-return-plan` hides once `completed`), and the backend
-      `unstart` endpoint rejects a completed match — so a match ended by accident has **no way back**.
-      Add a clear "Reopen match" affordance on the Full Time screen, behind a confirm, and allow
-      `completed → planned` (or a dedicated reopen endpoint). Goes via `staging` (`backend/api`).
+    sub); let the coach choose `slots_per_period` (1 = no mid-period sub, 2 = today's default, 3 = two
+    sub points, …) and **show minutes per slot** (e.g. a 30-min half ÷ 3 = 10-min slots) on setup +
+    the plan. Real coach feedback: wanted 10-min slots in a 30-min half.
+
+    **Locked decisions (owner, 2026-11-29):**
+    - **Keeper changes only at period boundaries, never between slots within a period.** This is
+      already the invariant ("GK never changes mid-period"); with N slots it means *one keeper per
+      period, expanded across its N slots* — which actually simplifies the GK selector (no per-slot GK).
+    - **Live timer = display only.** Show "each slot = X mins" on setup + the plan grid; the live
+      match clock stays **per-period** as today (no `matchday.py`/server-clock changes). `analytics.py`
+      slot→minutes becomes `period_length / slots_per_period` (today hard-codes `/2`).
+    - **Sub-cap semantics (recommended, confirm on build):** keep `mid_period_subs` as a **per-transition**
+      cap (each of the N−1 mid-period sub points allows up to that many changes) — smallest engine
+      change, matches today's even→odd behaviour. (Alt: per-period budget = bigger rework; not chosen.)
+
+    **The ripple (mapped 2026-11-29).** The "2 slots/period" assumption lives in *two* guises — total
+    count (`periods * 2`) and period-parity (`slot_index % 2`: even=boundary, odd=mid). Both must become
+    `slots_per_period`-aware. **Build BDD-first** (the slot-index features below encode the current maths —
+    rewrite them to parametrize slots-per-period, watch them fail, then make them pass). Phased:
+    - **1. Domain + config (unit-tested first).** `GameConfig.slots_per_period` field →
+      `total_slots = periods * slots_per_period` (`models/game_config.py:88`); thread through every
+      `GameConfig(...)` ctor, `PRESET_CONFIGS`, `build_tournament_config`, `season_config`, and
+      `Match.half_quarters` (`models/match.py:29`). `SlotAssignment.quarter`/`is_first_half_of_quarter`
+      (`models/rotation.py:150-157`) → `// slots_per_period` and `% slots_per_period == 0`.
+    - **2. Engine.** `rotation_engine._build_slots` (`:443` `is_mid_period`), `_align_mid_quarter_positions`
+      (`:350`, pairs `period*2/+1` → iterate all slots in each period group), `_mid_period_sub_excess`
+      (`:537`), `validator` mid-period + sub-limit checks (`:259,275`), `skill_balancer` half-quarter
+      pairing (`:195`). **GK selector** (`gk_selector.py`): every `//2`/`*2` and the per-quarter→2-slot
+      expansion (`:154`) → expand each period's single GK across `slots_per_period` slots (per the locked
+      keeper rule).
+    - **3. DB + API.** Additive `MatchDB.slots_per_period` column + Alembic revision (default 2, so all
+      existing matches are unchanged); add to create/response/update schemas (`matches.py`), `repositories.
+      match_db_to_domain`, `match_service.build_match_config`, the `game-configs` endpoint, and
+      **expose `slots_per_period` in the match response envelope** (`match_service.py:70-99`) — the
+      frontend needs the number (today only `period_label` is sent).
+    - **4. Frontend (two sources of truth kept in lockstep with the backend).** `pitch.js` `periodOf`/
+      `livePeriod` (`:527`, `/2` → `/slotsPerPeriod`), `slotLabels`/`periodLabel` (`:92,502`, a/b → N
+      suffixes or minute labels), the `% 2` sub-arrow/next-period/new-period-hint cues (`:739,977,1563`),
+      and `plan-image.js` + `pitch.js` plan-grid `CHUNK=4` (derive from `slots_per_period`, group by
+      periods). Add the **slots-per-period control + derived "minutes per slot"** to `setup-form.js`
+      (next to periods/length) and thread the field through `season.js`'s create payload.
+    - **5. Tests to rewrite** (they hard-code 8/4/2): BDD `substitution_rules.feature`,
+      `rotation_generation.feature`, `match_lifecycle.feature`; unit `test_game_config.py`,
+      `test_match_service.py`, `test_validator_direct.py`, `test_fairness.py`, `test_soft_warnings.py`.
+      Add a parametrized BDD scenario over `slots_per_period ∈ {1,2,3}`; add an e2e parity test
+      (season+tournament) that generates with a non-2 value and checks the grid + minutes label.
+
+    Season⇄tournament parity throughout. Goes via `staging` (engine + `backend/**` + migration).
+12. **Finished-match review + un-finish (accidental end) — 🟢 BUILT on `staging` 2026-11-29 (SW v80),
+    awaiting owner test → `main`.** *"Coaches playing may accidentally start then end the match."* Shipped both parts:
+    - **Player review from the Full Time card.** New **"Player review"** button on the result card
+      opens the per-player plan grid + slots-per-player totals read-only (`enterReviewView`; Start
+      hidden, "◀ Full Time" returns). Previously only reachable via "View on pitch".
+    - **Reopen a finished match.** New `POST /api/matches/{id}/reopen` (`completed → planned`, keeps
+      recorded goals, releases the clock, rejects non-completed; guarded via `controlled_match` so it
+      reuses the plan-owner capability). Full Time card shows an editor-only **"Ended by mistake?
+      Reopen match"** link behind a confirm → lands back on an editable plan that can be started again.
+      Integration (`test_matches.py`) + e2e (`test_fulltime_reopen.py`, season+tournament parity).
 
 
 ## Backlog (unordered — ▶ Next up says what's next)
