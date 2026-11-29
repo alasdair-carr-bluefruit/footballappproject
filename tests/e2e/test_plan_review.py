@@ -146,7 +146,10 @@ def test_review_whole_quarter_swap(seeded_squad, page: Page, flow, col_a, col_b)
     _NAV[flow](page, seeded_squad)
     expect(page.locator("#screen-review")).to_be_visible()
 
-    # The swap hint is offered on a planned-match review.
+    # Swapping now lives behind the Tinker toggle — the grid opens read-only.
+    expect(page.locator("#review-swap-hint")).to_be_hidden()
+    page.click("#btn-review-tinker")
+    expect(page.locator("#review-tinker-badge")).to_be_visible()
     expect(page.locator("#review-swap-hint")).to_be_visible()
 
     grid = page.locator("#review-grid .plan-grid").first
@@ -170,6 +173,65 @@ def test_review_whole_quarter_swap(seeded_squad, page: Page, flow, col_a, col_b)
     expected = before.copy()
     expected[col_a], expected[col_b] = expected[col_b], expected[col_a]
     assert after == expected, f"{flow}: expected {expected}, got {after}"
+
+
+@pytest.mark.parametrize("flow", ["season", "tournament"])
+def test_review_cell_tinker_swaps_a_player(seeded_squad, page: Page, flow):
+    """On the single-match review, the grid is read-only until Tinker is on; then
+    tapping a player cell opens the swap picker and the pick lands in that cell.
+    Parity across both flows."""
+    _NAV[flow](page, seeded_squad)
+    expect(page.locator("#screen-review")).to_be_visible()
+
+    # Read-only until Tinker: no editable cells.
+    expect(page.locator("#review-grid .plan-cell-editable")).to_have_count(0)
+    page.click("#btn-review-tinker")
+    expect(page.locator("#review-tinker-badge")).to_be_visible()
+    expect(page.locator("#review-grid .plan-cell-editable")).not_to_have_count(0)
+
+    grid = page.locator("#review-grid .plan-grid").first
+    # Tap an outfield cell (last editable cell avoids the GK row) → swap picker.
+    cell = grid.locator(".plan-cell-editable").last
+    before = cell.inner_text().strip()
+    cell.click()
+    expect(page.locator("#swap-overlay")).to_be_visible()
+    page.locator("#swap-list .swap-item").first.click()
+    expect(page.locator("#swap-overlay")).to_be_hidden()
+
+    # The swap landed: that grid cell now shows a different player, and the grid
+    # is still editable (Tinker stays on across the re-render).
+    expect(grid.locator(".plan-cell-editable").last).not_to_have_text(before)
+    expect(page.locator("#review-tinker-badge")).to_be_visible()
+
+
+def test_tournament_all_plans_card_tinker_swaps_in_place(seeded_squad, page: Page):
+    """Each card on the 'Review all plans' page tinkers its own plan: its own
+    Tinker toggle, a per-card slots-per-player strip, and a cell swap that lands
+    in that card without touching the others."""
+    page.goto(seeded_squad + "/")
+    page.click("#btn-tournament-mode")
+    page.click("#btn-new-tournament")
+    page.fill("#tournament-name-input", "Cup Tinker")
+    page.click("#btn-create-tournament")
+    page.click("#btn-generate-all-matches")
+    page.click("#btn-tournament-review")
+    expect(page.locator("#screen-review")).to_be_visible()
+
+    card = page.locator("#review-grid .review-card").first
+    # Per-card totals are shown (the fairness overview, in both flows now).
+    expect(card.locator(".plan-count-chip")).not_to_have_count(0)
+    # Read-only until this card's Tinker is pressed.
+    expect(card.locator(".plan-cell-editable")).to_have_count(0)
+    card.locator(".review-tinker-btn").click()
+    expect(card.locator(".plan-cell-editable")).not_to_have_count(0)
+
+    cell = card.locator(".plan-cell-editable").last
+    before = cell.inner_text().strip()
+    cell.click()
+    expect(page.locator("#swap-overlay")).to_be_visible()
+    page.locator("#swap-list .swap-item").first.click()
+    expect(page.locator("#swap-overlay")).to_be_hidden()
+    expect(card.locator(".plan-cell-editable").last).not_to_have_text(before)
 
 
 def test_tournament_review_all_plans_stacks_a_grid_per_match(seeded_squad, page: Page):

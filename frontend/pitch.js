@@ -458,8 +458,13 @@ function buildPositionGrid(containerEl, md = state.matchData, opts = {}) {
         const under = flagged.has(p.name) ? " under" : "";
         const prefs = p.preferred_positions || [];
         const offPref = !picksAllow(prefs, posKey) ? " chip-offpref" : "";
-        const title = offPref ? `${p.name} — ${displayPos(posKey)} isn't a position they picked` : p.name;
-        grid.appendChild(cell(`plan-cell pos-${band}${changed}${under}${offPref}`, gridName(p.name), title));
+        const editable = !!opts.onCellSwap;
+        const title = editable
+          ? `Tap to swap ${p.name}`
+          : offPref ? `${p.name} — ${displayPos(posKey)} isn't a position they picked` : p.name;
+        const cellEl = cell(`plan-cell pos-${band}${changed}${under}${offPref}${editable ? " plan-cell-editable" : ""}`, gridName(p.name), title);
+        if (editable) cellEl.addEventListener("click", () => opts.onCellSwap(i, posKey, p.name));
+        grid.appendChild(cellEl);
       }
     });
 
@@ -494,8 +499,8 @@ function slotObj(slotIndex) {
   return state.matchData.slots[slotIndex];
 }
 
-function periodLabel(slotIndex) {
-  const label = state.matchData.match.period_label || "Quarter";
+function periodLabel(slotIndex, md = state.matchData) {
+  const label = md.match.period_label || "Quarter";
   const short = label === "Half" ? "H" : "Q";
   const p = Math.floor(slotIndex / 2) + 1;
   const h = slotIndex % 2 === 0 ? "a" : "b";
@@ -826,7 +831,7 @@ function render() {
       // Goal / Remove (injured) — the long-press goal still works.
       const liveTap = !state.editMode && !isEmpty && player?.id != null
         && state.matchData.match.status === "in_progress" && canRecordGoalHere();
-      const swapHandler = state.editMode ? () => openSwapPicker(state.currentSlot, posKey, name)
+      const swapHandler = state.editMode ? () => openSwapPicker(pitchSwapCtx(), state.currentSlot, posKey, name)
         : liveTap ? () => openPlayerActionMenu(player, { posKey }) : null;
       const dragData = state.editMode && !isEmpty ? { slotIndex: state.currentSlot, posKey } : null;
       const circle = playerCircle(name || posKey, displayPos(posKey), incoming.has(name), outgoing.has(name), isGk, swapHandler, dragData);
@@ -1142,30 +1147,66 @@ function enterPitchView(data) {
 // number of appearances), so fairness is unaffected. The review screen is reached
 // only for planned matches, so every slot is swappable.
 let reviewSwapSel = null;  // slot_index selected as the first half of a pending swap
+let reviewEditMode = false; // is the single-match review screen in Tinker mode?
 
-function slotSwapLabel(slotIndex) {
-  const { label } = periodLabel(slotIndex);
+function slotSwapLabel(slotIndex, md = state.matchData) {
+  const { label } = periodLabel(slotIndex, md);
   return `${label.slice(0, -1)} ${slotIndex % 2 === 0 ? "start" : "mid"}`;
 }
 
-async function performSlotSwap(aIdx, bIdx) {
-  if (!state.matchData) return;
-  const slots = state.matchData.slots;
+// ── Swap edit context ────────────────────────────────────────────────────────
+// Pitch tinkering, single-match review tinkering and tournament-card tinkering
+// all route player/quarter swaps through openSwapPicker/executeSwap/performSlotSwap.
+// The context says WHICH plan object the edit applies to and HOW to re-render it,
+// so the same machinery can drive the pitch, the review screen, or one card among
+// several on the tournament "all plans" page (where state.matchData isn't the card).
+function pitchSwapCtx() {
+  return {
+    md: state.matchData,
+    matchId: state.matchData.match.id,
+    onEdited: (i) => { state.lockedSlots.add(i); state.planTinkered = true; },
+    rerender: () => { render(); warnIfUnderSlotted(); },
+  };
+}
+
+function reviewSwapCtx() {
+  return {
+    md: state.matchData,
+    matchId: state.matchData.match.id,
+    onEdited: (i) => { state.lockedSlots.add(i); state.planTinkered = true; },
+    rerender: () => renderReview(),
+  };
+}
+
+// Writes an adjustRotation result back into the context's plan and re-renders it.
+function applySwapResult(ctx, result, slotIndex) {
+  ctx.md.slots = result.slots;
+  ctx.md.warnings = result.warnings;
+  ctx.md.tinkered = true;
+  if (slotIndex != null) ctx.onEdited?.(slotIndex);
+  ctx.rerender();
+}
+
+// Whole-quarter swap: each slot takes on the OTHER slot's entire lineup; lock every
+// slot so the engine applies the swap and rewrites nothing else.
+async function performSlotSwap(ctx, aIdx, bIdx) {
+  const slots = ctx.md.slots;
   const a = slots[aIdx], b = slots[bIdx];
   if (!a || !b) return;
   const toIdMap = lineup => Object.fromEntries(
     Object.entries(lineup).map(([pos, p]) => [pos, p.id]),
   );
-  // Each slot takes on the OTHER slot's entire lineup; lock every slot so the
-  // engine applies the swap and rewrites nothing else.
   const edits = { [aIdx]: toIdMap(b.lineup), [bIdx]: toIdMap(a.lineup) };
   const locked = slots.map(s => s.slot_index);
   try {
-    const result = await api.adjustRotation(state.matchData.match.id, edits, locked);
-    state.matchData.slots = result.slots;
-    state.matchData.warnings = result.warnings;
-    renderReview();
-    showToast(`Swapped ${slotSwapLabel(aIdx)} ⇄ ${slotSwapLabel(bIdx)}.`);
+    const result = await api.adjustRotation(ctx.matchId, edits, locked);
+    ctx.md.slots = result.slots;
+    ctx.md.warnings = result.warnings;
+    ctx.md.tinkered = true;
+    ctx.onEdited?.(aIdx);
+    ctx.onEdited?.(bIdx);
+    ctx.rerender();
+    showToast(`Swapped ${slotSwapLabel(aIdx, ctx.md)} ⇄ ${slotSwapLabel(bIdx, ctx.md)}.`);
   } catch (err) {
     alert("Could not swap slots: " + err.message);
   }
@@ -1177,7 +1218,7 @@ function onReviewSlotSelect(i) {
   if (reviewSwapSel === i) { reviewSwapSel = null; renderReview(); return; }
   const first = reviewSwapSel;
   reviewSwapSel = null;
-  performSlotSwap(first, i);
+  performSlotSwap(reviewSwapCtx(), first, i);
 }
 
 function enterReviewView(data) {
@@ -1185,6 +1226,7 @@ function enterReviewView(data) {
   stopTimerTicker();
   state.reviewMode = "single";
   reviewSwapSel = null;  // clear any stale swap selection from a previous visit
+  reviewEditMode = false;  // always open read-only; coach taps Tinker to edit
   showScreen("screen-review");
   renderReview();
   if (!state.matchStarted) maybeIntro("first-review");
@@ -1229,15 +1271,27 @@ function renderReview() {
     shareTitle: `Team sheet — vs ${match.opponent || "Unknown"}, ${dateStr}`,
   });
 
+  // Tinkering is only offered on a planned (not started) plan the caller may edit.
+  // When off, the grid is read-only; player-cell swaps and whole-quarter swaps both
+  // live behind the toggle (the "TINKERING" pill shows while it's on).
+  const canTinker = !state.matchStarted && can("edit_plan") && state.planEditable;
+  if (!canTinker) reviewEditMode = false;
+  const editable = reviewEditMode && canTinker;
+
+  const tinkerBar = document.getElementById("review-tinker-bar");
+  tinkerBar.hidden = !canTinker;
+  document.getElementById("btn-review-tinker").textContent = editable ? "Done" : "✎ Tinker";
+  document.getElementById("review-tinker-badge").classList.toggle("visible", editable);
+
   const grid = document.getElementById("review-grid");
+  grid.classList.toggle("tinkering", editable);
   grid.innerHTML = "";
   const flags = planFlags(state.matchData);
-  // Tap-two-column-headers to swap whole quarters (planned matches only).
-  const swappable = !state.matchStarted;
   buildPositionGrid(grid, state.matchData, {
     markChanges: true,
     underSlotted: flags.names,
-    onSlotSelect: swappable ? onReviewSlotSelect : null,
+    onSlotSelect: editable ? onReviewSlotSelect : null,
+    onCellSwap: editable ? (i, posKey, name) => openSwapPicker(reviewSwapCtx(), i, posKey, name) : null,
     selectedSlot: reviewSwapSel,
   });
   grid.appendChild(buildCountsStrip(state.matchData, flags.names));
@@ -1252,9 +1306,9 @@ function renderReview() {
   grid.appendChild(skillToggle);
 
   const hint = document.getElementById("review-swap-hint");
-  if (swappable) {
+  if (editable) {
     hint.textContent = reviewSwapSel === null
-      ? "Tip: tap two quarter headers to swap their whole line-ups."
+      ? "Tap a player to swap them, or tap two quarter headers to swap whole line-ups."
       : `Swapping ${slotSwapLabel(reviewSwapSel)} — tap another quarter to swap, or tap it again to cancel.`;
     hint.classList.toggle("review-swap-hint-active", reviewSwapSel !== null);
     hint.hidden = false;
@@ -1294,24 +1348,89 @@ function setReviewShare(payload) {
   document.getElementById("btn-review-share").hidden = !payload?.blocks?.length;
 }
 
-// Builds one match's review card (header + optional warning + grid + Open button)
-// for the combined tournament review page.
+// Builds one match's review card (header + optional warning + grid + counts +
+// Open button) for the combined tournament review page. Each card tinkers its own
+// plan in place: its own Tinker toggle and its own quarter-swap selection, so one
+// card's edits never touch another's — the single global state.matchData isn't this
+// match. Per-card edits ride on md.tinkered, not the pitch's state.lockedSlots.
 function buildReviewCard(md, { title, onOpen }) {
   const card = document.createElement("div");
   card.className = "review-card";
-  const flags = planFlags(md);
+  const canTinker = md.match.can_edit !== false && can("edit_plan");
+  let editing = false;
+  let swapSel = null;
+
   card.innerHTML = `
     <div class="review-card-head">
       <span class="review-card-title">${title}</span>
-      <button class="btn btn-sm btn-secondary review-open-btn" type="button">Open ▶</button>
+      <div class="review-card-actions">
+        ${canTinker ? `<button class="btn btn-sm btn-adjust review-tinker-btn" type="button">✎ Tinker</button>` : ""}
+        <button class="btn btn-sm btn-secondary review-open-btn" type="button">Open ▶</button>
+      </div>
     </div>
     <div class="review-warning review-warning-card" hidden></div>
+    <div class="review-swap-hint review-card-hint" hidden></div>
     <div class="review-card-grid"></div>
+    <div class="review-card-counts"></div>
   `;
-  renderPlanFlags(card.querySelector(".review-warning"), flags, { compact: true });
-  buildPositionGrid(card.querySelector(".review-card-grid"), md,
-    { markChanges: true, underSlotted: flags.names });
+
+  const gridEl = card.querySelector(".review-card-grid");
+  const countsEl = card.querySelector(".review-card-counts");
+  const hintEl = card.querySelector(".review-card-hint");
+  const warnEl = card.querySelector(".review-warning");
+
+  const ctx = {
+    md,
+    matchId: md.match.id,
+    onEdited: () => {},  // card tinkering rides on md.tinkered, no global locked set
+    rerender: () => paint(),
+  };
+
+  function onCardSlotSelect(i) {
+    if (swapSel === null) { swapSel = i; paint(); return; }
+    if (swapSel === i) { swapSel = null; paint(); return; }
+    const first = swapSel;
+    swapSel = null;
+    performSlotSwap(ctx, first, i);
+  }
+
+  function paint() {
+    const flags = planFlags(md);
+    renderPlanFlags(warnEl, flags, { compact: true });
+    gridEl.classList.toggle("tinkering", editing);
+    gridEl.innerHTML = "";
+    buildPositionGrid(gridEl, md, {
+      markChanges: true,
+      underSlotted: flags.names,
+      onSlotSelect: editing ? onCardSlotSelect : null,
+      onCellSwap: editing ? (i, posKey, name) => openSwapPicker(ctx, i, posKey, name) : null,
+      selectedSlot: swapSel,
+    });
+    countsEl.innerHTML = "";
+    countsEl.appendChild(buildCountsStrip(md, flags.names));
+    if (editing) {
+      hintEl.textContent = swapSel === null
+        ? "Tap a player to swap them, or tap two quarter headers to swap whole line-ups."
+        : `Swapping ${slotSwapLabel(swapSel, md)} — tap another quarter to swap, or tap it again to cancel.`;
+      hintEl.classList.toggle("review-swap-hint-active", swapSel !== null);
+      hintEl.hidden = false;
+    } else {
+      hintEl.hidden = true;
+    }
+    const tbtn = card.querySelector(".review-tinker-btn");
+    if (tbtn) tbtn.textContent = editing ? "Done" : "✎ Tinker";
+  }
+
+  if (canTinker) {
+    card.querySelector(".review-tinker-btn").addEventListener("click", () => {
+      editing = !editing;
+      swapSel = null;
+      paint();
+      if (!editing) showToast("Sorted. Plan updated.");
+    });
+  }
   card.querySelector(".review-open-btn").addEventListener("click", onOpen);
+  paint();
   return card;
 }
 
@@ -1387,6 +1506,17 @@ document.getElementById("btn-manual-slots-pitch").addEventListener("click", asyn
 // button toggles editing (persists via /adjust); "◀ Plan" returns here.
 document.getElementById("btn-review-view").addEventListener("click", () => {
   enterPitchView(state.matchData);
+});
+
+// Tinker toggle on the single-match review screen — makes player cells and quarter
+// headers tappable; exiting toasts, like the pitch's own Tinker button.
+document.getElementById("btn-review-tinker").addEventListener("click", () => {
+  if (!can("edit_plan")) return;
+  const finishing = reviewEditMode;
+  reviewEditMode = !reviewEditMode;
+  reviewSwapSel = null;
+  renderReview();
+  if (finishing) showToast("Sorted. Plan updated.");
 });
 
 document.getElementById("btn-review-start").addEventListener("click", () => {
@@ -2056,10 +2186,11 @@ document.getElementById("btn-fairness-cancel").addEventListener("click", () => {
   document.getElementById("fairness-overlay").hidden = true;
 });
 
-function openSwapPicker(slotIndex, posKey, currentPlayerName) {
-  state.pendingSwap = { slotIndex, posKey, currentPlayerName };
-  const slot = state.matchData.slots[slotIndex];
-  const onPitchNames = new Set(Object.values(slot.lineup).map(p => p.name));
+// ctx is a swap context (pitchSwapCtx / reviewSwapCtx / a tournament-card ctx) —
+// it names which plan the swap edits and how to re-render afterwards.
+function openSwapPicker(ctx, slotIndex, posKey, currentPlayerName) {
+  state.pendingSwap = { ctx, slotIndex, posKey, currentPlayerName };
+  const slot = ctx.md.slots[slotIndex];
 
   document.getElementById("swap-title").textContent = `Replace ${currentPlayerName}`;
   const list = document.getElementById("swap-list");
@@ -2067,7 +2198,7 @@ function openSwapPicker(slotIndex, posKey, currentPlayerName) {
 
   // Show bench players as swap options
   slot.bench.forEach(p => {
-    const count = slotCountForPlayer(p.name);
+    const count = slotCountForPlayer(p.name, ctx.md);
     const li = document.createElement("li");
     li.className = "swap-item";
     li.innerHTML = `<span class="swap-name">${p.name}</span><span class="swap-pos">Bench · ${count} slot${count !== 1 ? "s" : ""}</span>`;
@@ -2078,7 +2209,7 @@ function openSwapPicker(slotIndex, posKey, currentPlayerName) {
   // Also show other on-pitch players (position swap)
   Object.entries(slot.lineup).forEach(([pos, p]) => {
     if (p.name !== currentPlayerName) {
-      const count = slotCountForPlayer(p.name);
+      const count = slotCountForPlayer(p.name, ctx.md);
       const li = document.createElement("li");
       li.className = "swap-item";
       li.innerHTML = `<span class="swap-name">${p.name}</span><span class="swap-pos">${displayPos(pos)} · ${count} slot${count !== 1 ? "s" : ""}</span>`;
@@ -2092,10 +2223,10 @@ function openSwapPicker(slotIndex, posKey, currentPlayerName) {
 
 async function executeSwap(newPlayerId, newPlayerName) {
   document.getElementById("swap-overlay").hidden = true;
-  if (!state.pendingSwap || !state.matchData) return;
+  if (!state.pendingSwap) return;
 
-  const { slotIndex, posKey, currentPlayerName } = state.pendingSwap;
-  const slot = state.matchData.slots[slotIndex];
+  const { ctx, slotIndex, posKey } = state.pendingSwap;
+  const slot = ctx.md.slots[slotIndex];
 
   // Build the edit: figure out if this is a bench swap or position swap
   const edits = {};
@@ -2119,17 +2250,12 @@ async function executeSwap(newPlayerId, newPlayerName) {
   // A tinker edit is a purely LOCAL swap: lock every slot so the engine never
   // rewrites slots the coach didn't touch. To reflow later slots deliberately,
   // the coach uses the explicit "Recalculate rest of match" button.
-  const slotsToLock = state.matchData.slots.map(s => s.slot_index);
+  const slotsToLock = ctx.md.slots.map(s => s.slot_index);
 
   try {
-    const result = await api.adjustRotation(
-      state.matchData.match.id, edits, slotsToLock,
-    );
-
+    const result = await api.adjustRotation(ctx.matchId, edits, slotsToLock);
     statusEl.hidden = true;
-    state.lockedSlots.add(slotIndex);  // mark this slot as coach-edited (LOCKED badge)
-    applyAdjustResult(result);
-    warnIfUnderSlotted();
+    applySwapResult(ctx, result, slotIndex);
   } catch (err) {
     statusEl.hidden = true;
     alert("Could not adjust: " + err.message);

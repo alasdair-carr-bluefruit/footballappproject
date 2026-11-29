@@ -1159,14 +1159,6 @@
     </div>
 
     <!-- Swap picker overlay -->
-    <div class="swap-overlay" id="swap-overlay" hidden>
-      <div class="swap-panel">
-        <h3 class="swap-title" id="swap-title">Swap player</h3>
-        <ul class="swap-list" id="swap-list"></ul>
-        <button class="btn btn-secondary btn-full" id="btn-swap-cancel">Cancel</button>
-      </div>
-    </div>
-
     <!-- Fairness warning overlay -->
     <div class="swap-overlay" id="fairness-overlay" hidden>
       <div class="swap-panel">
@@ -1245,6 +1237,11 @@
     <div class="review-warning" id="review-warning" hidden></div>
     <p class="review-owed" id="review-owed" hidden></p>
 
+    <div class="review-tinker-bar editor-only" id="review-tinker-bar" hidden>
+      <button class="btn btn-adjust btn-sm" id="btn-review-tinker" type="button">✎ Tinker</button>
+      <span class="edit-mode-badge review-tinker-badge" id="review-tinker-badge">Tinkering</span>
+    </div>
+
     <div class="review-swap-hint" id="review-swap-hint" hidden></div>
 
     <div class="review-body" id="review-grid"></div>
@@ -1260,6 +1257,16 @@
       </button>
     </div>
   </div><!-- /screen-review -->
+
+  <!-- Swap-player picker — top-level so it renders over the pitch AND the review
+       screen (tinkering a player cell on the plan opens it too). -->
+  <div class="swap-overlay" id="swap-overlay" hidden>
+    <div class="swap-panel">
+      <h3 class="swap-title" id="swap-title">Swap player</h3>
+      <ul class="swap-list" id="swap-list"></ul>
+      <button class="btn btn-secondary btn-full" id="btn-swap-cancel">Cancel</button>
+    </div>
+  </div>
 
   <!-- ── Screen: Full Time ───────────────────────────────────────────────── -->
   <div id="screen-fulltime" class="screen" hidden>

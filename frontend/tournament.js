@@ -808,6 +808,7 @@ async function enterTournamentReview(id) {
   showScreen("screen-review");
   document.getElementById("btn-review-back").textContent = "◀ Tournament";
   document.getElementById("review-actions-single").hidden = true;
+  document.getElementById("review-tinker-bar").hidden = true;  // each card has its own toggle
   document.getElementById("review-warning").hidden = true;
   renderReviewMark("tournament", null);
   document.getElementById("review-swap-hint").hidden = true;  // swap is per-match (Open ▶)

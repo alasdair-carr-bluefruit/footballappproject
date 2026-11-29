@@ -971,6 +971,30 @@ html, body {
 .plan-count-chip b { font-weight: 800; }
 .plan-count-chip.under { background: color-mix(in srgb, var(--amber) 18%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--amber) 55%, transparent); }
 
+/* ── Review-screen tinkering ────────────────────────────────────────────────
+   A toggle turns the plan grid editable: tapping a player cell opens the swap
+   picker, tapping two quarter headers swaps whole line-ups. Editable cells get
+   the Provisional-Chalk dashed outline the pitch uses, so "this is live" reads
+   the same on both surfaces. */
+.review-tinker-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 16px 0;
+}
+.review-card-actions { display: flex; align-items: center; gap: 6px; }
+.review-card-counts { margin-top: 6px; }
+/* The pitch's TINKERING pill floats top-right; inline it in the review bar/card. */
+.review-tinker-badge { position: static; top: auto; right: auto; }
+.plan-cell-editable { cursor: pointer; }
+.review-body.tinkering .plan-cell-editable,
+.review-card-grid.tinkering .plan-cell-editable {
+  outline: 1.5px dashed var(--provisional);
+  outline-offset: -2px;
+}
+.review-body.tinkering .plan-cell-editable:active,
+.review-card-grid.tinkering .plan-cell-editable:active { filter: brightness(1.12); }
+
 /* Under-slotted / uneven-time warning banner */
 /* Pre-kick-off plan flags. Loud on purpose: an unfair or unintended line-up is
    the one thing a coach must not scroll past. Amber, not red — none of this is
