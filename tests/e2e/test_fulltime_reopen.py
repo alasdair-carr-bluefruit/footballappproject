@@ -78,6 +78,44 @@ def test_finished_match_reopens_to_fulltime_and_browses_pitch(seeded_squad, page
 
 
 @pytest.mark.parametrize("flow", ["season", "tournament"])
+def test_player_review_reachable_from_fulltime_card(seeded_squad, page: Page, flow):
+    """The per-player end-of-match review (plan grid + slot totals) opens straight
+    from the Full Time card; "Start Match" is hidden and "◀" returns to the card."""
+    opponent = f"Review FC {flow}"
+    _play_to_fulltime(page, seeded_squad, flow, opponent)
+
+    page.click("#btn-ft-review")
+    expect(page.locator("#screen-review")).to_be_visible()
+    expect(page.locator("#screen-fulltime")).to_be_hidden()
+    expect(page.locator("#review-grid")).to_be_visible()
+    expect(page.locator("#btn-review-start")).to_be_hidden()  # can't start a finished match
+
+    # "◀" goes back to the Full Time result card it came from.
+    expect(page.locator("#btn-review-back")).to_have_text("◀ Full Time")
+    page.click("#btn-review-back")
+    expect(page.locator("#screen-fulltime")).to_be_visible()
+
+
+@pytest.mark.parametrize("flow", ["season", "tournament"])
+def test_reopen_a_finished_match_returns_to_an_editable_plan(seeded_squad, page: Page, flow):
+    """A match ended by accident reopens to the plan review, where it can be started
+    again — the escape hatch for 'accidentally started then ended'."""
+    opponent = f"Oops Albion {flow}"
+    _play_to_fulltime(page, seeded_squad, flow, opponent)
+
+    page.on("dialog", lambda d: d.accept())  # confirm "Reopen this match?"
+    page.click("#btn-ft-reopen")
+
+    # Back on the plan: Start Match is offered again.
+    expect(page.locator("#screen-review")).to_be_visible()
+    expect(page.locator("#btn-review-start")).to_be_visible()
+
+    # And it genuinely restarts from the top.
+    page.click("#btn-review-start")
+    expect(page.locator("#slot-label .slot-live-badge")).to_be_visible()
+
+
+@pytest.mark.parametrize("flow", ["season", "tournament"])
 def test_hide_score_masks_and_persists(seeded_squad, page: Page, flow):
     opponent = f"Hidden Rovers {flow}"
     _play_to_fulltime(page, seeded_squad, flow, opponent)

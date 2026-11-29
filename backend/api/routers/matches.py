@@ -610,6 +610,26 @@ def unstart_match(
     return {"status": db_match.status, "current_slot": db_match.current_slot}
 
 
+@router.post("/{match_id}/reopen")
+def reopen_match(
+    match_id: int,
+    session: Session = Depends(get_session),
+    db_match: MatchDB = Depends(controlled_match),
+) -> dict[str, Any]:
+    """Reopen a match ended by accident: completed → planned, so the coach can edit,
+    regenerate or start it again. Recorded goals/score are kept (the plan may just
+    need a tweak), and nobody holds the clock — it's released like at full time."""
+    if db_match.status != "completed":
+        raise HTTPException(status_code=400, detail="Only a completed match can be reopened")
+    db_match.status = "planned"
+    db_match.current_slot = 0
+    matchday.release(db_match)
+    matchday.clear_timer(db_match)
+    session.add(db_match)
+    session.commit()
+    return {"status": db_match.status, "current_slot": db_match.current_slot}
+
+
 class ProgressUpdate(BaseModel):
     current_slot: int
     status: str | None = None  # "in_progress" or "completed"
