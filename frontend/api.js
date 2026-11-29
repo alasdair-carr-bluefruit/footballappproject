@@ -119,6 +119,7 @@ export const api = {
   startMatch:        (id) => request(`/matches/${id}/start`,    { method: "POST" }),
   unstartMatch:      (id) => request(`/matches/${id}/unstart`,  { method: "POST" }),
   reopenMatch:       (id) => request(`/matches/${id}/reopen`,   { method: "POST" }),
+  getMatchStats:     (id) => request(`/matches/${id}/stats`),
   updateProgress:    (id, slot, status) => request(`/matches/${id}/progress`, { method: "POST", body: { current_slot: slot, ...(status ? { status } : {}) } }),
   removePlayer:      (id, playerId, fromSlot) => request(`/matches/${id}/remove-player`, { method: "POST", body: { player_id: playerId, from_slot: fromSlot } }),
   reinstatePlayer:   (id, playerId) => request(`/matches/${id}/reinstate-player`, { method: "POST", body: { player_id: playerId } }),

@@ -545,6 +545,17 @@ def get_season_stats(
     return analytics.season_stats(session, squad.id)
 
 
+@router.get("/{match_id}/stats")
+def get_match_stats(
+    match_id: int,
+    session: Session = Depends(get_session),
+    squad: SquadDB = Depends(get_current_squad),
+) -> dict[str, Any]:
+    """Per-player slots/minutes/goals for one match — the finished-match stats table."""
+    db_match = owned_match(match_id, squad, session)
+    return analytics.match_stats(session, squad.id, db_match)
+
+
 @router.get("/export/season.xlsx")
 def export_season_xlsx(
     session: Session = Depends(get_session),

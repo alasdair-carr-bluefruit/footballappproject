@@ -191,9 +191,11 @@ first, then value × effort. Details for each are in the tier sections further d
     Season⇄tournament parity throughout. Goes via `staging` (engine + `backend/**` + migration).
 12. **Finished-match review + un-finish (accidental end) — 🟢 BUILT on `staging` 2026-11-29 (SW v80),
     awaiting owner test → `main`.** *"Coaches playing may accidentally start then end the match."* Shipped both parts:
-    - **Player review from the Full Time card.** New **"Player review"** button on the result card
-      opens the per-player plan grid + slots-per-player totals read-only (`enterReviewView`; Start
-      hidden, "◀ Full Time" returns). Previously only reachable via "View on pitch".
+    - **Player stats from the Full Time card.** New **"Player stats"** button opens a per-player
+      table — slots, **minutes** and goals — in a modal (`GET /api/matches/{id}/stats` →
+      `analytics.match_stats`, same aggregator as the tournament boards so numbers agree). *Not* the
+      plan grid (owner 2026-11-29: the plan view + its pre-kick-off "Worth knowing" banner don't
+      belong on a finished match — the coach wants stats).
     - **Reopen a finished match.** New `POST /api/matches/{id}/reopen` (`completed → planned`, keeps
       recorded goals, releases the clock, rejects non-completed; guarded via `controlled_match` so it
       reuses the plan-owner capability). Full Time card shows an editor-only **"Ended by mistake?

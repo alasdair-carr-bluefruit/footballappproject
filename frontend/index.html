@@ -1328,7 +1328,7 @@
       <div class="ft-actions">
         <button class="btn btn-primary btn-full" id="btn-ft-share">Share Result</button>
         <button class="btn btn-secondary btn-full" id="btn-ft-save">Save Image</button>
-        <button class="btn btn-secondary btn-full" id="btn-ft-review">Player review</button>
+        <button class="btn btn-secondary btn-full" id="btn-ft-review">Player stats</button>
         <button class="btn btn-secondary btn-full" id="btn-ft-pitch">View on pitch</button>
         <button class="btn btn-secondary btn-full" id="btn-ft-done">Done</button>
       </div>
@@ -1360,6 +1360,15 @@
       </div>
       <button class="btn btn-primary btn-full" id="btn-export-all-tournament-stats">⬆ Export spreadsheet</button>
       <button class="btn btn-secondary btn-full" id="btn-all-tournament-stats-close">Close</button>
+    </div>
+  </div>
+
+  <!-- ── Modal: Match player stats (from the Full Time card) ─────────────────── -->
+  <div class="swap-overlay" id="match-stats-overlay" hidden>
+    <div class="swap-panel swap-panel-wide">
+      <h3 class="swap-title" id="match-stats-title">Player stats</h3>
+      <ul class="stats-list match-stats-list" id="match-stats-list"></ul>
+      <button class="btn btn-secondary btn-full" id="btn-match-stats-close">Close</button>
     </div>
   </div>
 

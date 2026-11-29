@@ -240,6 +240,12 @@ def player_history(session: Session, player: PlayerDB) -> dict[str, Any]:
     }
 
 
+def match_stats(session: Session, squad_id: int, match: MatchDB) -> dict[str, Any]:
+    """Per-player slots/minutes/goals for a single match — the finished-match stats
+    table. Same shape and aggregator as the tournament boards, so the numbers agree."""
+    return {"players": _players_from_agg(session, squad_id, _aggregate(session, [match]))}
+
+
 def tournament_stats(session: Session, squad_id: int, tournament_id: int) -> dict[str, Any]:
     """Per-player matches/slots/minutes/goals/positions across one tournament."""
     matches = list(session.exec(

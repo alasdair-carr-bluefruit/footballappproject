@@ -1247,9 +1247,7 @@ function syncBackLabels() {
   const toLobby = state.pitchBackContext === "tournament" && state.activeTournamentId;
   const label = toLobby ? "◀ Tournament" : "◀ Matches";
   document.getElementById("btn-pitch-back").textContent = label;
-  // A finished match's review came from its Full Time card, so send "◀" back there.
-  const reviewToFulltime = state.matchData?.match?.status === "completed" && state.reviewMode === "single";
-  document.getElementById("btn-review-back").textContent = reviewToFulltime ? "◀ Full Time" : label;
+  document.getElementById("btn-review-back").textContent = label;
 }
 
 function renderReview() {
@@ -1259,9 +1257,6 @@ function renderReview() {
   const dateStr = date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
   document.getElementById("review-title").textContent = `${dateStr} · vs ${match.opponent || "Unknown"}`;
   document.getElementById("review-actions-single").hidden = false;
-  // A finished match can be reviewed read-only but not started from here — the
-  // coach reaches this grid from the Full Time card, and "◀" goes back to it.
-  document.getElementById("btn-review-start").hidden = match.status === "completed";
   renderReviewMark("match", match.tournament_id ? null : match);
 
   // What the "Share" button turns into a PNG (see plan-image.js). Set here, not
@@ -1530,12 +1525,6 @@ document.getElementById("btn-review-start").addEventListener("click", () => {
 });
 
 document.getElementById("btn-review-back").addEventListener("click", () => {
-  // Reviewing a FINISHED match? "◀" returns to its Full Time result card, which is
-  // where the coach came from (openMatch lands a completed match there).
-  if (state.matchData?.match?.status === "completed" && state.reviewMode === "single") {
-    showFulltime();
-    return;
-  }
   if (state.reviewMode === "tournament-all" ||
       (state.pitchBackContext === "tournament" && state.activeTournamentId)) {
     loadTournamentLobby(state.activeTournamentId);
@@ -2491,10 +2480,44 @@ document.getElementById("btn-ft-pitch").addEventListener("click", () => {
   enterPitchView(state.matchData);
 });
 
-document.getElementById("btn-ft-review").addEventListener("click", () => {
-  // The per-player end-of-match review (plan grid + slots-per-player totals). Read-only
-  // for a finished match; "◀" on that screen returns to this result card.
-  enterReviewView(state.matchData);
+document.getElementById("btn-ft-review").addEventListener("click", async () => {
+  // Per-player stats for the finished match: slots, minutes and goals — not the
+  // plan grid. Same aggregator as the tournament boards, so the numbers agree.
+  const id = state.matchData?.match?.id;
+  if (!id) return;
+  const stats = await api.getMatchStats(id).catch(err => {
+    alert("Could not load player stats: " + err.message);
+    return null;
+  });
+  if (!stats) return;
+  renderMatchStats(stats.players);
+  document.getElementById("match-stats-overlay").hidden = false;
+});
+
+function renderMatchStats(players) {
+  const listEl = document.getElementById("match-stats-list");
+  listEl.innerHTML = "";
+  const played = (players || []).filter(p => p.slots_played > 0);
+  if (!played.length) {
+    listEl.innerHTML = "<li class='empty-state'>No player data for this match</li>";
+    return;
+  }
+  played.forEach(p => {
+    const li = document.createElement("li");
+    li.className = "stats-row";
+    const goals = p.goals > 0 ? `<span class="stats-goals">⚽ ${p.goals}</span>` : "";
+    li.innerHTML = `
+      <span class="stats-name">${p.name}</span>
+      ${goals}
+      <span class="stats-mins">${p.minutes} min</span>
+      <span class="stats-slots">${p.slots_played} slot${p.slots_played !== 1 ? "s" : ""}</span>
+    `;
+    listEl.appendChild(li);
+  });
+}
+
+document.getElementById("btn-match-stats-close").addEventListener("click", () => {
+  document.getElementById("match-stats-overlay").hidden = true;
 });
 
 document.getElementById("btn-ft-reopen").addEventListener("click", async () => {

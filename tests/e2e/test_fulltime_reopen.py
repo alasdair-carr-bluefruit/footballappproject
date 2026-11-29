@@ -78,21 +78,25 @@ def test_finished_match_reopens_to_fulltime_and_browses_pitch(seeded_squad, page
 
 
 @pytest.mark.parametrize("flow", ["season", "tournament"])
-def test_player_review_reachable_from_fulltime_card(seeded_squad, page: Page, flow):
-    """The per-player end-of-match review (plan grid + slot totals) opens straight
-    from the Full Time card; "Start Match" is hidden and "◀" returns to the card."""
-    opponent = f"Review FC {flow}"
+def test_player_stats_reachable_from_fulltime_card(seeded_squad, page: Page, flow):
+    """"Player stats" on the Full Time card opens a per-player table (slots + minutes
+    + goals), not the plan grid, and Close returns to the result card."""
+    opponent = f"Stats FC {flow}"
     _play_to_fulltime(page, seeded_squad, flow, opponent)
 
     page.click("#btn-ft-review")
-    expect(page.locator("#screen-review")).to_be_visible()
-    expect(page.locator("#screen-fulltime")).to_be_hidden()
-    expect(page.locator("#review-grid")).to_be_visible()
-    expect(page.locator("#btn-review-start")).to_be_hidden()  # can't start a finished match
+    stats = page.locator("#match-stats-overlay")
+    expect(stats).to_be_visible()
+    rows = stats.locator(".stats-row")
+    expect(rows.first).to_be_visible()
+    # Each row shows minutes and slots for a player who featured.
+    expect(stats.locator(".stats-mins").first).to_contain_text("min")
+    expect(stats.locator(".stats-slots").first).to_contain_text("slot")
+    # The plan grid is NOT shown (this is stats, not the review screen).
+    expect(page.locator("#screen-review")).to_be_hidden()
 
-    # "◀" goes back to the Full Time result card it came from.
-    expect(page.locator("#btn-review-back")).to_have_text("◀ Full Time")
-    page.click("#btn-review-back")
+    page.click("#btn-match-stats-close")
+    expect(stats).to_be_hidden()
     expect(page.locator("#screen-fulltime")).to_be_visible()
 
 

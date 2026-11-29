@@ -214,6 +214,23 @@ def test_reopen_completed_match(client: TestClient, squad_10: None) -> None:
     assert client.post(f"/api/matches/{match_id}/start").json()["status"] == "in_progress"
 
 
+def test_match_stats_table(client: TestClient, squad_10: None) -> None:
+    """Per-player stats for one match: slots, minutes and goals."""
+    match_id = client.post("/api/matches/", json={"date": "2026-03-25"}).json()["id"]
+    client.post(f"/api/matches/{match_id}/rotation")
+    client.post(f"/api/matches/{match_id}/start")
+    scorer = client.get(f"/api/matches/{match_id}").json()["slots"][0]["lineup"]["GK"]["name"]
+    client.post(f"/api/matches/{match_id}/goals", json={"goals": {scorer: 2}})
+    client.post(f"/api/matches/{match_id}/progress", json={"current_slot": 7, "status": "completed"})
+
+    players = client.get(f"/api/matches/{match_id}/stats").json()["players"]
+    assert players, "expected per-player rows"
+    assert all({"name", "slots_played", "minutes", "goals"} <= p.keys() for p in players)
+    assert all(p["slots_played"] > 0 for p in players)  # only players who featured
+    assert all(p["minutes"] > 0 for p in players)       # slots × (period / slots_per_period)
+    assert next(p for p in players if p["name"] == scorer)["goals"] == 2
+
+
 def test_reopen_rejects_a_match_that_is_not_completed(client: TestClient, squad_10: None) -> None:
     match_id = client.post("/api/matches/", json={"date": "2026-03-25"}).json()["id"]
     client.post(f"/api/matches/{match_id}/rotation")

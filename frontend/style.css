@@ -3720,6 +3720,20 @@ html, body {
   margin-right: 12px;
   white-space: nowrap;
 }
+/* Finished-match player stats: minutes + slots as aligned right-hand columns. */
+.stats-mins {
+  font-size: 13px;
+  color: var(--text-light);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  margin-right: 12px;
+  min-width: 56px;
+  text-align: right;
+}
+.match-stats-list .stats-slots {
+  min-width: 58px;
+  text-align: right;
+}
 
 .knockout-options {
   padding: 12px;
