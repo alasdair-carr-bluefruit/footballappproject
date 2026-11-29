@@ -2192,31 +2192,42 @@ function openSwapPicker(ctx, slotIndex, posKey, currentPlayerName) {
   state.pendingSwap = { ctx, slotIndex, posKey, currentPlayerName };
   const slot = ctx.md.slots[slotIndex];
 
+  // Reminder of exactly who is being replaced, and from where.
   document.getElementById("swap-title").textContent = `Replace ${currentPlayerName}`;
+  document.getElementById("swap-subtitle").textContent =
+    `${slotSwapLabel(slotIndex, ctx.md)} · ${displayPos(posKey)}`;
   const list = document.getElementById("swap-list");
   list.innerHTML = "";
 
-  // Show bench players as swap options
+  const countLabel = (name) => {
+    const n = slotCountForPlayer(name, ctx.md);
+    return `${n} slot${n !== 1 ? "s" : ""}`;
+  };
+
+  // 1) Bench players for THIS slot first — the usual sub — highlighted, since
+  //    bringing someone on is the common case.
   slot.bench.forEach(p => {
-    const count = slotCountForPlayer(p.name, ctx.md);
     const li = document.createElement("li");
-    li.className = "swap-item";
-    li.innerHTML = `<span class="swap-name">${p.name}</span><span class="swap-pos">Bench · ${count} slot${count !== 1 ? "s" : ""}</span>`;
+    li.className = "swap-item swap-item-bench";
+    li.innerHTML = `<span class="swap-tag">Bench</span><span class="swap-name">${p.name}</span><span class="swap-pos">${countLabel(p.name)}</span>`;
     li.addEventListener("click", () => executeSwap(p.id, p.name));
     list.appendChild(li);
   });
 
-  // Also show other on-pitch players (position swap)
-  Object.entries(slot.lineup).forEach(([pos, p]) => {
-    if (p.name !== currentPlayerName) {
-      const count = slotCountForPlayer(p.name, ctx.md);
+  // 2) Other players already on the pitch this slot — a position rearrange —
+  //    ordered GK → DEF → MID → ATT (the formation's own row order).
+  const order = positionRows(ctx.md.match.formation || "1-2-1").map(r => r.key);
+  const posRank = (pos) => { const i = order.indexOf(pos); return i === -1 ? 999 : i; };
+  Object.entries(slot.lineup)
+    .filter(([, p]) => p.name !== currentPlayerName)
+    .sort((a, b) => posRank(a[0]) - posRank(b[0]))
+    .forEach(([pos, p]) => {
       const li = document.createElement("li");
       li.className = "swap-item";
-      li.innerHTML = `<span class="swap-name">${p.name}</span><span class="swap-pos">${displayPos(pos)} · ${count} slot${count !== 1 ? "s" : ""}</span>`;
+      li.innerHTML = `<span class="swap-name">${p.name}</span><span class="swap-pos">${displayPos(pos)} · ${countLabel(p.name)}</span>`;
       li.addEventListener("click", () => executeSwap(p.id, p.name));
       list.appendChild(li);
-    }
-  });
+    });
 
   document.getElementById("swap-overlay").hidden = false;
 }

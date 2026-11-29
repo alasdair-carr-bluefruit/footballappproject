@@ -6,6 +6,8 @@ Parity is exercised across both flows; the tournament also gets a combined
 "Review all plans" page that stacks one grid per match.
 """
 
+import re
+
 import pytest
 from playwright.sync_api import Page, expect
 
@@ -195,6 +197,11 @@ def test_review_cell_tinker_swaps_a_player(seeded_squad, page: Page, flow):
     before = cell.inner_text().strip()
     cell.click()
     expect(page.locator("#swap-overlay")).to_be_visible()
+    # The picker names who/where is being replaced, and lists this slot's bench
+    # subs first (flagged with the bench accent) before on-pitch rearrange options.
+    expect(page.locator("#swap-subtitle")).not_to_have_text("")
+    expect(page.locator("#swap-list .swap-item").first).to_have_class(
+        re.compile(r"swap-item-bench"))
     page.locator("#swap-list .swap-item").first.click()
     expect(page.locator("#swap-overlay")).to_be_hidden()
 

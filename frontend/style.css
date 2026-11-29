@@ -1235,6 +1235,31 @@ html, body {
 .swap-item .swap-name { flex: 1; font-weight: 500; }
 .swap-item .swap-pos { font-size: 12px; color: var(--text-dim); }
 
+/* Reminder line under "Replace <name>" — the slot + position being filled. */
+.swap-subtitle {
+  margin: -6px 0 12px;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
+/* Bench players (available to bring on) sit at the top, flagged with the same
+   Signal-Lime "coming on" accent the pitch uses for a sub-in. */
+.swap-item-bench {
+  background: color-mix(in srgb, var(--success) 16%, transparent);
+  box-shadow: inset 2px 0 0 var(--success);
+}
+.swap-item-bench:active { background: color-mix(in srgb, var(--success) 26%, transparent); }
+.swap-item .swap-tag {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--on-accent);
+  background: var(--success);
+  padding: 2px 6px;
+  border-radius: 999px;
+}
+
 /* ── Fairness warnings ───────────────────────────────────────────── */
 
 .fairness-list {
