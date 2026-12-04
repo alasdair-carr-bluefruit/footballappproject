@@ -139,7 +139,7 @@ first, then value × effort. Details for each are in the tier sections further d
     totals that go red on the existing fair-share rule, shown in both flows. Swap picker also
     improved: "Replace <name>" + a "<quarter> · <position>" reminder, bench subs first (Signal-Lime
     accent), then on-pitch rearrange options ordered GK→DEF→MID→ATT. Frontend-only; e2e parity tests.
-11. **Configurable rotations per period (slots per quarter/half) — 🔨 IN BUILD 2026-12-04 on
+11. **Configurable rotations per period (slots per quarter/half) — 🟢 BUILT 2026-12-04 on
     `feat/slots-per-period` → `staging` (owner request 2026-11-29). Do NOT merge to `main` on a
     Friday/Saturday — coaches play at weekends.**
 
@@ -152,7 +152,28 @@ first, then value × effort. Details for each are in the tier sections further d
     - **Max 4 slots per period.** API validates `1 ≤ slots_per_period ≤ 4`.
     - Sub limit stored per match/tournament as a nullable override (`mid_period_subs`; null =
       preset), so existing matches keep the preset. It stays a **soft** cap (see Lessons).
-    - Edit-length-on-finished-match is a separate follow-on, not in this build. Today every period is hard-split into exactly **2** slots (start + one mid-period
+    - Edit-length-on-finished-match is a separate follow-on, not in this build.
+
+    **Build status (2026-12-04): steps 1–4 done, on `staging` (SW v82), awaiting owner test.**
+    Engine + API + migration `b6e2c8f4a1d3` + setup-form controls + Settings → Match setup switch +
+    plan grid/team-sheet/live-match generalised + e2e parity (`tests/e2e/test_slots_per_period.py`).
+    Found along the way:
+    - **Even-out-time pass** (`rotation_engine._even_out_time`): with 3–4 slots/period the greedy
+      builder left ~20–100% of plans with a >1-slot gap; the pass (direct or two-step hand-overs,
+      fair time over the soft sub cap) brings 1/3/4-slot plans to 0% over 200 seeds × 8 squads.
+      **Gated to `slots_per_period != 2`** so live plans are unchanged. It would also fix the
+      pre-existing 9v9 gap below — enable for 2 only after measuring (Lessons: bench-run breaking).
+    - **Pre-existing 9v9 gap (production today):** 9v9 halves, 12 players (one preferred keeper +
+      one can-play backup) gets a 2-slot playing-time spread in 100% of seeds (13 players: 32%).
+    - **Short team fixed (production bug):** a period-start slot could field one player short in
+      competitive mode (5 of 4,608 sampled default plans). Now topped up; regression test
+      `test_full_team_every_slot.py`. The only change to default (2-slot) plans — verified by
+      fingerprinting 4,608 plans against `main`.
+    - **Bench-spell flag** now scales to one period off (`bench_streak_limit` = max(2, spp)) —
+      identical at 2; without it every 3–4-slot plan flagged the resting keeper.
+    - **Live clock "period time's up"** previously always assumed 10-min periods (the match
+      envelope lacked `quarter_length_mins`); it now uses the real length (12.5-min 7v7 quarters,
+      30-min halves). Matchday behaviour change — test on staging. Today every period is hard-split into exactly **2** slots (start + one mid-period
     sub); let the coach choose `slots_per_period` (1 = no mid-period sub, 2 = today's default, 3 = two
     sub points, …) and **show minutes per slot** (e.g. a 30-min half ÷ 3 = 10-min slots) on setup +
     the plan. Real coach feedback: wanted 10-min slots in a 30-min half.

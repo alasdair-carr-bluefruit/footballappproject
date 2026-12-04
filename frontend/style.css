@@ -4427,3 +4427,20 @@ body:not(.role-assistant) .assistant-only { display: none !important; }
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* ── Advanced slot management (slots per period) ─────────────────────────── */
+.advanced-slots {
+  margin: 4px 0 12px;
+  padding: 10px 12px 4px;
+  border: 1px dashed rgba(255,255,255,0.2);
+  border-radius: 10px;
+}
+.advanced-slots > label small { color: var(--text-dim); font-weight: 400; }
+.slots-readout,
+.plan-slots-readout {
+  font-family: var(--font-mono, monospace);
+  font-size: 13px;
+  color: var(--signal-lime, var(--matchday));
+  margin: 0 0 8px;
+}
+.plan-slots-readout { text-align: center; }

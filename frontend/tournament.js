@@ -1,8 +1,8 @@
 import { api } from "./api.js";
-import { state, ensureGameConfigs, refreshShirtNumbers, displayPos, can, setPlanEditable, bandOf } from "./state.js";
+import { state, ensureGameConfigs, refreshShirtNumbers, displayPos, can, setPlanEditable, bandOf, isAdvancedSlots } from "./state.js";
 import { ensureAssistants, planOwnerChip, bindPlanOwnerChip, renderReviewMark } from "./plan-owner.js";
 import { showScreen, openMatch, enterReviewView, buildReviewCard, setReviewShare } from "./pitch.js";
-import { tournamentSelectSize, updateFairnessLabel, getRotationValue } from "./setup-form.js";
+import { tournamentSelectSize, updateFairnessLabel, getRotationValue, tournamentSelectSlots, showAdvancedSlots } from "./setup-form.js";
 import { showToast, withSaveToast, showFieldError, clearFieldError, sameName, duplicateNameMessage } from "./toast.js";
 import { exportSpreadsheet } from "./share.js";
 import { showGenerating, hideGenerating } from "./quotes.js";
@@ -95,6 +95,10 @@ document.getElementById("btn-new-tournament").addEventListener("click", async ()
     || document.querySelector('input[name="tournament-rotation"][value="100"]');
   if (rotRadio) rotRadio.checked = true;
   tournamentSelectSize(last?.team_size || 5, last?.max_subs);
+  // Slots per period: remembered from the last tournament only while the team's
+  // "Advanced slot management" switch is on; otherwise the standard 2.
+  tournamentSelectSlots(isAdvancedSlots() ? (last?.slots_per_period || 2) : 2);
+  showAdvancedSlots("tournament-advanced-slots");
   const formationSelect = document.getElementById("tournament-formation-select");
   if (last?.formation && [...formationSelect.options].some(o => o.value === last.formation)) {
     formationSelect.value = last.formation;
@@ -144,6 +148,7 @@ document.getElementById("new-tournament-form").addEventListener("submit", async 
     match_duration_mins: duration,
     has_halftime: hasHalftime,
     max_subs: maxSubs,
+    slots_per_period: state.tournamentSelectedSpp || 2,
     show_timer: showTimer ? 1 : 0,
     fairness_value: fairnessValue,
     rotation_intensity: rotationIntensity,
@@ -475,6 +480,9 @@ document.getElementById("btn-edit-tournament").addEventListener("click", async (
   document.getElementById("btn-new-tournament-back").textContent = "◀ Back";
   document.getElementById("btn-create-tournament").textContent = "Save & pick players →";
   tournamentSelectSize(t.team_size || 5, t.max_subs);
+  // Keep the tournament's own slot setting even if the team switch is now off.
+  tournamentSelectSlots(t.slots_per_period || 2);
+  showAdvancedSlots("tournament-advanced-slots", (t.slots_per_period || 2) !== 2);
   // Select the saved formation once options are populated
   const formationSelect = document.getElementById("tournament-formation-select");
   if (t.formation) formationSelect.value = t.formation;

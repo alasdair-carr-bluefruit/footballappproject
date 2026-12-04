@@ -77,6 +77,20 @@ export const GRANULAR_GROUPS = [
 ];
 const _GRAN_ALIAS = { CB2: "CB", CM2: "CM", CF2: "CF" };
 export const isGranular = () => !!(state.teamInfo && state.teamInfo.granular_positions);
+
+// ── Slots per period ("Advanced slot management") — mirrors GameConfig ─────────
+// A period (quarter/half) splits into 1–4 slots; 2 is the long-standing default.
+// The keeper and the live clock stay per-period. Never assume 2 — read it here.
+export const MAX_SLOTS_PER_PERIOD = 4;
+export const isAdvancedSlots = () => !!(state.teamInfo && state.teamInfo.advanced_slots);
+export const slotsPerPeriod = (md = state.matchData) => md?.match?.slots_per_period || 2;
+export const isPeriodStart = (slotIndex, md = state.matchData) => slotIndex % slotsPerPeriod(md) === 0;
+// "12 slots total · 10 min each" — shown on the setup form and the plan.
+export function slotsReadout(periods, periodMins, spp) {
+  const total = periods * spp;
+  const each = Math.round((periodMins / spp) * 10) / 10;
+  return `${total} slot${total === 1 ? "" : "s"} total · ${each} min each`;
+}
 export const granularPos = pos => _GRAN_ALIAS[pos] || pos;
 export function bandOf(pos) {
   if (_DISP_DEF.has(pos)) return "DEF";

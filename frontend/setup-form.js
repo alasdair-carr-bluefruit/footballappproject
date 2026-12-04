@@ -1,4 +1,4 @@
-import { state } from "./state.js";
+import { state, isAdvancedSlots, slotsReadout } from "./state.js";
 
 // ── Fairness slider + rotation radios (shared by season new-match screen and
 // tournament new/edit screen — NOT the pitch renderer, see pitch.js for the
@@ -118,7 +118,91 @@ function updateLengthConstraints() {
   if (label) label.textContent = halves ? "Minutes per half" : "Minutes per quarter";
   const input = document.getElementById("match-length");
   if (input) input.max = halves ? "45" : "22.5";
+  renderSeasonSlots();
 }
+
+// ── Slots per period ("Advanced slot management") — season + tournament ──
+// How many slots each quarter/half splits into. Worded as "how often do you sub?";
+// the live readout ("12 slots total · 10 min each") makes a mis-set match obvious.
+const SLOT_HINTS = {
+  1: w => `Subs only at the ${w} break`,
+  2: w => `Start of the ${w} + one sub half-way through`,
+  3: w => `Start of the ${w} + two subs during it`,
+  4: w => `Start of the ${w} + three subs during it`,
+};
+
+function renderSlotsControl({ pickerId, hintId, readoutId, wrapId, spp, periods, periodMins, word }) {
+  document.querySelectorAll(`#${pickerId} .size-btn`).forEach(btn => {
+    btn.classList.toggle("active", parseInt(btn.dataset.spp) === spp);
+  });
+  document.querySelectorAll(`#${wrapId} .slots-period-word`).forEach(el => { el.textContent = word; });
+  document.getElementById(hintId).textContent = SLOT_HINTS[spp](word);
+  document.getElementById(readoutId).textContent =
+    periodMins > 0 ? slotsReadout(periods, periodMins, spp) : "";
+}
+
+// Show the controls when the team has the switch on, or the match being edited
+// already uses non-default values (so they're never silently reset).
+function showAdvancedSlots(wrapId, force = false) {
+  document.getElementById(wrapId).hidden = !(isAdvancedSlots() || force);
+}
+
+function renderSeasonSlots() {
+  if (!document.getElementById("slots-picker")) return;
+  const spp = state.selectedSpp || 2;
+  const halves = state.selectedPeriods === 2;
+  renderSlotsControl({
+    pickerId: "slots-picker", hintId: "slots-hint", readoutId: "slots-readout",
+    wrapId: "match-advanced-slots", spp,
+    periods: state.selectedPeriods || 4,
+    periodMins: parseFloat(document.getElementById("match-length").value) || 0,
+    word: halves ? "half" : "quarter",
+  });
+  // No mid-period sub points with one slot per period → no sub limit to set.
+  document.getElementById("match-max-subs-row").hidden = spp === 1;
+}
+
+function selectSlots(spp) {
+  state.selectedSpp = spp;
+  renderSeasonSlots();
+}
+
+function renderTournamentSlots() {
+  const halftime = document.getElementById("tournament-halftime").checked;
+  const periods = halftime ? 2 : 1;
+  const duration = parseFloat(document.getElementById("tournament-duration").value) || 0;
+  renderSlotsControl({
+    pickerId: "tournament-slots-picker", hintId: "tournament-slots-hint",
+    readoutId: "tournament-slots-readout", wrapId: "tournament-advanced-slots",
+    spp: state.tournamentSelectedSpp || 2, periods,
+    periodMins: duration / periods, word: halftime ? "half" : "match",
+  });
+}
+
+function tournamentSelectSlots(spp) {
+  state.tournamentSelectedSpp = spp;
+  renderTournamentSlots();
+}
+
+// The season sub limit to send: null = the size's preset (so a preset change
+// follows), and always null with one slot per period (no mid-period subs).
+function seasonMaxSubs() {
+  const select = document.getElementById("match-max-subs");
+  if (state.selectedSpp === 1 || !select || !select.value) return null;
+  return select.selectedOptions[0]?.dataset.preset === "1" ? null : parseInt(select.value);
+}
+
+document.getElementById("slots-picker").addEventListener("click", e => {
+  const btn = e.target.closest(".size-btn");
+  if (btn) selectSlots(parseInt(btn.dataset.spp));
+});
+document.getElementById("tournament-slots-picker").addEventListener("click", e => {
+  const btn = e.target.closest(".size-btn");
+  if (btn) tournamentSelectSlots(parseInt(btn.dataset.spp));
+});
+document.getElementById("match-length").addEventListener("input", renderSeasonSlots);
+document.getElementById("tournament-duration").addEventListener("input", renderTournamentSlots);
+document.getElementById("tournament-halftime").addEventListener("change", renderTournamentSlots);
 
 // ── Season: size drives formation options + period count ──
 function selectSize(size) {
@@ -126,6 +210,7 @@ function selectSize(size) {
   highlightActiveSize("#size-picker", size);
   selectPeriods(size >= 9 ? 2 : 4);
   buildFormationOptions("formation-select", size);
+  buildMaxSubsOptions(size, null, "match-max-subs");
   const lengthInput = document.getElementById("match-length");
   if (lengthInput) lengthInput.value = String(PERIOD_MINUTES[size] ?? 10);
   updateLengthConstraints();
@@ -156,8 +241,8 @@ const PRESET_MAX_SUBS = { 5: 2, 6: 2, 7: 3, 9: 4 };
 // the outfield count = size − 1); the default is the size's preset mid_period_subs.
 // A caller-supplied `selected` (or the current value, on a size change) is kept if
 // it still fits the new size's range.
-function buildMaxSubsOptions(size, selected) {
-  const select = document.getElementById("tournament-max-subs");
+function buildMaxSubsOptions(size, selected, selectId = "tournament-max-subs") {
+  const select = document.getElementById(selectId);
   if (!select) return;
   const outfieldMax = Math.max(1, size - 1);
   const cfg = state.gameConfigs && state.gameConfigs[String(size)];
@@ -170,6 +255,7 @@ function buildMaxSubsOptions(size, selected) {
     const opt = document.createElement("option");
     opt.value = String(n);
     opt.textContent = n === preset ? `${n} (default)` : String(n);
+    if (n === preset) opt.dataset.preset = "1";
     if (n === chosen) opt.selected = true;
     select.appendChild(opt);
   }
@@ -181,6 +267,7 @@ function tournamentSelectSize(size, maxSubs) {
   highlightActiveSize("#tournament-size-picker", size);
   buildFormationOptions("tournament-formation-select", size);
   buildMaxSubsOptions(size, maxSubs);
+  renderTournamentSlots();
 }
 
 document.getElementById("tournament-size-picker").addEventListener("click", e => {
@@ -229,4 +316,7 @@ function bindAvailCount(listId, countId) {
 bindAvailCount("avail-list", "avail-count");
 bindAvailCount("tournament-squad-list", "tournament-avail-count");
 
-export { updateFairnessLabel, getRotationValue, selectSize, selectPeriods, tournamentSelectSize, buildMaxSubsOptions };
+export {
+  updateFairnessLabel, getRotationValue, selectSize, selectPeriods, tournamentSelectSize, buildMaxSubsOptions,
+  selectSlots, tournamentSelectSlots, showAdvancedSlots, seasonMaxSubs,
+};

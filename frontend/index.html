@@ -337,6 +337,22 @@
         <p class="settings-msg" id="leave-team-msg" hidden></p>
       </section>
 
+      <!-- Match setup (team-level, head coach) -->
+      <details class="settings-section settings-collapsible head-only" id="settings-match-setup">
+        <summary class="settings-heading">Match setup</summary>
+        <div class="settings-body">
+          <label class="switch-row settings-switch">
+            <span>Advanced slot management <small>(choose how many times you sub per quarter/half, and how many players can change each time)</small></span>
+            <span class="switch">
+              <input type="checkbox" id="settings-advanced-slots" />
+              <span class="switch-slider"></span>
+            </span>
+          </label>
+          <p class="settings-msg" id="advanced-slots-msg" hidden></p>
+          <p class="settings-hint">Off: every quarter/half has a start and one mid-way sub, as usual. On: the new match and tournament forms let you pick 1–4 rotations per quarter/half and set the sub limit. Applies to this team.</p>
+        </div>
+      </details>
+
       <!-- Invite a friend (growth loop) -->
       <details class="settings-section settings-collapsible">
         <summary class="settings-heading">Invite a friend</summary>
@@ -539,6 +555,23 @@
             <input type="checkbox" id="match-show-timer" checked />
             <span class="switch-slider"></span>
           </span>
+        </label>
+      </div>
+
+      <!-- Advanced slot management (team switch in Settings, or a match already using it) -->
+      <div class="advanced-slots" id="match-advanced-slots" hidden>
+        <label><span>How often do you sub? <small>(rotations per <span class="slots-period-word">quarter</span>)</small></span></label>
+        <div class="size-picker slots-picker" id="slots-picker">
+          <button type="button" class="size-btn" data-spp="1">1</button>
+          <button type="button" class="size-btn active" data-spp="2">2</button>
+          <button type="button" class="size-btn" data-spp="3">3</button>
+          <button type="button" class="size-btn" data-spp="4">4</button>
+        </div>
+        <p class="form-hint" id="slots-hint"></p>
+        <p class="slots-readout" id="slots-readout"></p>
+        <label id="match-max-subs-row">
+          <span>Max players changed at each mid-<span class="slots-period-word">quarter</span> sub</span>
+          <select id="match-max-subs"></select>
         </label>
       </div>
 
@@ -793,6 +826,18 @@
         <input type="checkbox" id="tournament-halftime" />
         Matches have a half-time break
       </label>
+      <!-- Advanced slot management (team switch in Settings, or a tournament already using it) -->
+      <div class="advanced-slots" id="tournament-advanced-slots" hidden>
+        <label><span>How often do you sub? <small>(rotations per <span class="slots-period-word">match</span>)</small></span></label>
+        <div class="size-picker slots-picker" id="tournament-slots-picker">
+          <button type="button" class="size-btn" data-spp="1">1</button>
+          <button type="button" class="size-btn active" data-spp="2">2</button>
+          <button type="button" class="size-btn" data-spp="3">3</button>
+          <button type="button" class="size-btn" data-spp="4">4</button>
+        </div>
+        <p class="form-hint" id="tournament-slots-hint"></p>
+        <p class="slots-readout" id="tournament-slots-readout"></p>
+      </div>
       <label>
         Max substitutions per match
         <select id="tournament-max-subs"></select>

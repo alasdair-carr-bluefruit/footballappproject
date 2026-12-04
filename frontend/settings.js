@@ -2,7 +2,7 @@
 // (with a re-verify link to the new address), a multi-team teaser, and the
 // destructive "Clear squad & data" action gated behind a type-to-confirm modal.
 import { api } from "./api.js";
-import { state, isAssistant } from "./state.js";
+import { state, isAssistant, isAdvancedSlots } from "./state.js";
 import { showScreen } from "./pitch.js";
 import { showToast } from "./toast.js";
 import { renderSettingsTeams, afterTeamAccessChange } from "./teams.js";
@@ -37,6 +37,8 @@ export async function openSettings({ focus } = {}) {
   syncWhatsNewGlow();
   document.getElementById("settings-show-tips").checked = tipsOn();
   hide("tips-msg");
+  document.getElementById("settings-advanced-slots").checked = isAdvancedSlots();
+  hide("advanced-slots-msg");
   if (focus === "assistants") {
     const section = document.getElementById("settings-assistants");
     section.open = true;
@@ -72,6 +74,19 @@ document.getElementById("settings-notify-plans").addEventListener("change", asyn
   } catch (err) {
     e.target.checked = !on;
     showMsg("notify-msg", (err && err.message) || "Couldn't save that — please try again.");
+  }
+});
+// Advanced slot management (team-level) — saved on toggle; snaps back on failure.
+document.getElementById("settings-advanced-slots").addEventListener("change", async (e) => {
+  const on = e.target.checked;
+  hide("advanced-slots-msg");
+  try {
+    state.teamInfo = await api.updateTeamInfo({ advanced_slots: on });
+    showToast(on ? "Advanced slot management on — pick rotations per quarter/half when you set up a match."
+      : "Back to the standard start + mid-way sub. Existing matches keep their settings.");
+  } catch (err) {
+    e.target.checked = !on;
+    showMsg("advanced-slots-msg", (err && err.message) || "Couldn't save that — please try again.");
   }
 });
 function showMsg(id, text) {

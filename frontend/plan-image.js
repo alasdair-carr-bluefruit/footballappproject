@@ -11,7 +11,7 @@
 // `state.reviewPlans`, which pitch.js/tournament.js set when they render the
 // screen — so this module never has to know which flow it's in.
 import { state, displayPos } from "./state.js";
-import { planGridData, positionRows } from "./pitch.js";
+import { planGridData, positionRows, planChunk } from "./pitch.js";
 import { BRAND, chalkAlpha, matchdayAlpha, POS_COLORS } from "./brand.js";
 import { showToast } from "./toast.js";
 
@@ -25,11 +25,10 @@ const PAD = 20;           // card padding
 const LABEL_W = 58;       // position-label column
 const COL_MIN = 84;       // per-slot column
 const COL_MAX = 116;
-// Periods per stacked table. The image is read on a phone in a group chat, so the
-// grid wraps after four periods and stacks downwards rather than running off to
-// the right — the same split the review screen uses on mobile, which also means
-// the picture matches what the coach was looking at when they hit Share.
-const CHUNK = 4;
+// Slots per stacked table come from pitch.js planChunk (whole periods, ≤4 across).
+// The image is read on a phone in a group chat, so the grid wraps and stacks
+// downwards rather than running off to the right — the same split the review
+// screen uses, so the picture matches what the coach was looking at on Share.
 const MIN_CONTENT_W = 460; // a 2-slot tournament grid mustn't squeeze the header
 const ROW_H = 30;
 const BENCH_LINE_H = 13;  // one benched name per line inside a bench cell
@@ -213,9 +212,10 @@ function drawBlock(ctx, md, { title, x, y, colW, contentW }) {
     y += 26;
   }
 
-  for (let start = 0; start < md.slots.length; start += CHUNK) {
+  const chunk = planChunk(md);
+  for (let start = 0; start < md.slots.length; start += chunk) {
     if (start > 0) y += CHUNK_GAP;
-    y = drawChunk(ctx, md, { x, y, colW, start, end: Math.min(start + CHUNK, md.slots.length) });
+    y = drawChunk(ctx, md, { x, y, colW, start, end: Math.min(start + chunk, md.slots.length) });
   }
 
   // Slots-per-player strip — the fairness read-out, same numbers as on screen.
@@ -255,7 +255,7 @@ function drawBlock(ctx, md, { title, x, y, colW, contentW }) {
 // front). Mirrors drawBlock — keep the two in step.
 function measureBlock(meas, md, { title, contentW }) {
   let h = title ? 26 : 0;
-  const chunks = Math.ceil(md.slots.length / CHUNK);
+  const chunks = Math.ceil(md.slots.length / planChunk(md));
   h += chunks * (HEAD_H + blockRows(md).length * ROW_H + SKILL_H + benchRowHeight(md));
   h += (chunks - 1) * CHUNK_GAP;
   h += 12 + 18; // strip title
@@ -281,7 +281,7 @@ async function buildPlanBlob(blocks, { heading, subheading }) {
   // up, and clamped so a 2-slot tournament match doesn't stretch to a billboard.
   // Never more than CHUNK columns across — the grid stacks downwards instead, so
   // the image comes out portrait and readable at phone width.
-  const cols = Math.min(CHUNK, Math.max(...blocks.map(b => b.md.slots.length)));
+  const cols = Math.max(...blocks.map(b => Math.min(planChunk(b.md), b.md.slots.length)));
   const colW = Math.max(COL_MIN, Math.min(COL_MAX, Math.round(440 / cols)));
   const gridW = LABEL_W + cols * colW - CELL_GAP;
   const contentW = Math.max(gridW, MIN_CONTENT_W);

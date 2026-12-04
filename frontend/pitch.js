@@ -1,5 +1,5 @@
 import { api, setLostControlHandler } from "./api.js";
-import { state, refreshShirtNumbers, displayPos, can, setPlanEditable, picksAllow, picksLabel, posType } from "./state.js";
+import { state, refreshShirtNumbers, displayPos, can, setPlanEditable, picksAllow, picksLabel, posType, slotsPerPeriod, isPeriodStart, slotsReadout } from "./state.js";
 import { loadHome } from "./season.js";
 import { loadTournamentLobby } from "./tournament.js";
 import { showToast, withSaveToast } from "./toast.js";
@@ -89,12 +89,8 @@ function planGridData(md) {
     });
   });
 
-  const pLabel = (md.match.period_label || "Quarter") === "Half" ? "H" : "Q";
   const slotLabels = [];
-  for (let i = 0; i < totalSlots; i++) {
-    const p = Math.floor(i / 2) + 1;
-    slotLabels.push(`${pLabel}${p}${i % 2 === 0 ? "a" : "b"}`);
-  }
+  for (let i = 0; i < totalSlots; i++) slotLabels.push(periodLabel(i, md).label);
   return { players, perSlot, slotLabels, totalSlots };
 }
 
@@ -120,7 +116,9 @@ function underSlotted(md = state.matchData) {
 // because the UI needs structured, per-player data (which rows to mark, which
 // chips to outline), not prose. Keep these in step with validator.py if you
 // change them: MAX_BENCH_STREAK / MIN_NOTABLE_SPREAD / slot_spread_tolerance().
-const MAX_BENCH_STREAK = 2;    // more than this many slots in a row on the bench
+const MAX_BENCH_STREAK = 2;    // more than this many slots in a row on the bench…
+// …scaled to one full period off when a period has more slots (validator.bench_streak_limit).
+const benchStreakLimit = md => Math.max(MAX_BENCH_STREAK, slotsPerPeriod(md));
 const MIN_NOTABLE_SPREAD = 2;  // most-used minus least-used, in slots
 const EQUAL_FAIRNESS_MAX = 15; // slider at or below this = the coach wants equal play
 
@@ -171,7 +169,7 @@ function planFlags(md = state.matchData) {
       streak += 1;
       if (streak > longest) { longest = streak; start = i - streak + 1; }
     });
-    if (longest > MAX_BENCH_STREAK) {
+    if (longest > benchStreakLimit(md)) {
       benched.push({
         name: p.name, streak: longest,
         from: slotLabels[start], to: slotLabels[start + longest - 1],
@@ -416,10 +414,17 @@ function buildPositionGrid(containerEl, md = state.matchData, opts = {}) {
     return clash && rest ? `${first} ${rest[0]}` : first;
   };
 
-  // Split into stacked grids of at most CHUNK slots (one grid per match-half), so
+  // Split into stacked grids of whole periods, at most 4 columns (planChunk), so
   // an 8-slot quarters match reads as two 4-column tables (Q1a–Q2b / Q3a–Q4b)
   // instead of one cramped 8-column strip. A 4-slot (halves) match stays single.
-  const CHUNK = 4;
+  const CHUNK = planChunk(md);
+  const readout = planSlotsReadout(md);
+  if (readout) {
+    const p = document.createElement("p");
+    p.className = "plan-slots-readout";
+    p.textContent = readout;
+    containerEl.appendChild(p);
+  }
   for (let start = 0; start < md.slots.length; start += CHUNK) {
     const end = Math.min(start + CHUNK, md.slots.length);
     const cols = end - start;
@@ -436,7 +441,8 @@ function buildPositionGrid(containerEl, md = state.matchData, opts = {}) {
       const selectable = opts.onSlotSelect ? " plan-head-selectable" : "";
       // Plain-language header: "Q1" over "start" / "mid" (the half-way sub).
       const head = cell(`plan-cell plan-head${selectable}${selected}`, "");
-      head.innerHTML = `${slotLabels[i].slice(0, -1)}<small class="plan-head-sub">${i % 2 === 0 ? "start" : "mid"}</small>`;
+      const sub = slotSubLabel(i, md);
+      head.innerHTML = `${periodLabel(i, md).period}${sub ? `<small class="plan-head-sub">${sub}</small>` : ""}`;
       if (opts.onSlotSelect) {
         head.title = "Tap to swap this whole quarter";
         head.addEventListener("click", () => opts.onSlotSelect(i));
@@ -499,12 +505,44 @@ function slotObj(slotIndex) {
   return state.matchData.slots[slotIndex];
 }
 
+// "Q2b" etc. `period` is the bare "Q2"; `h` is the slot's letter within the period
+// (a–d), empty when a period is a single slot.
 function periodLabel(slotIndex, md = state.matchData) {
   const label = md.match.period_label || "Quarter";
   const short = label === "Half" ? "H" : "Q";
-  const p = Math.floor(slotIndex / 2) + 1;
-  const h = slotIndex % 2 === 0 ? "a" : "b";
-  return { p, h, label: `${short}${p}${h}`, periodLabel: label };
+  const spp = slotsPerPeriod(md);
+  const p = Math.floor(slotIndex / spp) + 1;
+  const h = spp > 1 ? "abcd"[slotIndex % spp] : "";
+  return { p, h, label: `${short}${p}${h}`, period: `${short}${p}`, periodLabel: label };
+}
+
+// Plain-language "when" for a slot within its period: "start", then "mid" (2 slots
+// per period, as always) or the minute mark ("+10′") when a period has 3–4 slots.
+// Empty when a period is one slot.
+function slotSubLabel(slotIndex, md = state.matchData) {
+  const spp = slotsPerPeriod(md);
+  const k = slotIndex % spp;
+  if (spp === 1) return "";
+  if (k === 0) return "start";
+  if (spp === 2) return "mid";
+  const mins = (md.match.quarter_length_mins || 0) / spp * k;
+  return mins ? `+${Math.round(mins * 10) / 10}′` : `sub ${k}`;
+}
+
+// Columns per stacked plan table: whole periods, at most 4 slots across
+// (2 periods of 2, 4 of 1, 1 of 3 or 4). Shared with plan-image.js.
+export function planChunk(md = state.matchData) {
+  const spp = slotsPerPeriod(md);
+  return Math.max(1, Math.floor(4 / spp)) * spp;
+}
+
+// "12 slots total · 10 min each" for a non-default split, else "" (default plans
+// look exactly as they always have).
+export function planSlotsReadout(md = state.matchData) {
+  const spp = slotsPerPeriod(md);
+  if (spp === 2 || !md.match.quarter_length_mins) return "";
+  return slotsReadout(md.match.quarters || Math.ceil(md.slots.length / spp),
+    md.match.quarter_length_mins, spp);
 }
 
 function slotPlayerNames(slot) {
@@ -523,8 +561,8 @@ function outgoingSubs(cur, nxt) {
   return new Set(Object.values(cur.lineup).map(p => p.name).filter(n => !nxtNames.has(n)));
 }
 
-// The period (quarter/half) index a slot belongs to — slots pair up 2-per-period.
-function periodOf(slotIndex) { return Math.floor(slotIndex / 2); }
+// The period (quarter/half) index a slot belongs to (slotsPerPeriod slots each).
+function periodOf(slotIndex) { return Math.floor(slotIndex / slotsPerPeriod()); }
 // The period actually in play (tied to the running clock), independent of what's viewed.
 function livePeriod() { return periodOf(state.liveSlot || 0); }
 
@@ -735,8 +773,8 @@ function render() {
   const formation = state.matchData.match.formation || "1-2-1";
   const teamSize = state.matchData.match.team_size || 5;
 
-  // Only show sub arrows on 'a' slots (mid-period transitions)
-  const isMidPeriod = state.currentSlot % 2 === 0 && nextSlot;
+  // Only show sub arrows when the next slot is a mid-period sub point
+  const isMidPeriod = nextSlot && !isPeriodStart(state.currentSlot + 1);
   const incoming = isMidPeriod ? incomingSubs(slot, nextSlot) : new Set();
   const outgoing = isMidPeriod ? outgoingSubs(slot, nextSlot) : new Set();
 
@@ -974,7 +1012,7 @@ function render() {
   const viewedPeriod = periodOf(state.currentSlot);
   const atNextLivePeriodStart = state.matchStarted && !isCompleted && !state.showingReport
     && !state.manualRotationMode
-    && state.currentSlot % 2 === 0
+    && isPeriodStart(state.currentSlot)
     && viewedPeriod === livePeriod() + 1;
   if (atNextLivePeriodStart && state.newPeriodHintSlot !== state.currentSlot) {
     const label = state.matchData.match.period_label || "Quarter";
@@ -1150,8 +1188,7 @@ let reviewSwapSel = null;  // slot_index selected as the first half of a pending
 let reviewEditMode = false; // is the single-match review screen in Tinker mode?
 
 function slotSwapLabel(slotIndex, md = state.matchData) {
-  const { label } = periodLabel(slotIndex, md);
-  return `${label.slice(0, -1)} ${slotIndex % 2 === 0 ? "start" : "mid"}`;
+  return `${periodLabel(slotIndex, md).period} ${slotSubLabel(slotIndex, md) || "start"}`;
 }
 
 // ── Swap edit context ────────────────────────────────────────────────────────
@@ -1560,7 +1597,7 @@ document.getElementById("btn-next").addEventListener("click", async () => {
     state.newPeriodHintSlot = null;
     // Except when the live period's time is up: then Next from the live period
     // simply starts the next one (no "Start quarter / Browse only" prompt).
-    if (periodTimeUp(prevSlotObj) && state.currentSlot % 2 === 0
+    if (periodTimeUp(prevSlotObj) && isPeriodStart(state.currentSlot)
         && periodOf(state.currentSlot) === livePeriod() + 1) {
       startViewedPeriod();
       const label = state.matchData.match.period_label || "Quarter";

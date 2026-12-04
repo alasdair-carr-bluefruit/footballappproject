@@ -1,8 +1,8 @@
 import { api } from "./api.js";
-import { state, ensureGameConfigs, displayPos, setPlanEditable } from "./state.js";
+import { state, ensureGameConfigs, displayPos, setPlanEditable, isAdvancedSlots } from "./state.js";
 import { ensureAssistants, planOwnerChip, bindPlanOwnerChip } from "./plan-owner.js";
 import { showScreen, enterManualAssignMode, openMatch, enterReviewView } from "./pitch.js";
-import { selectSize, selectPeriods, updateFairnessLabel, getRotationValue } from "./setup-form.js";
+import { selectSize, selectPeriods, updateFairnessLabel, getRotationValue, selectSlots, showAdvancedSlots, seasonMaxSubs, buildMaxSubsOptions } from "./setup-form.js";
 import { showToast } from "./toast.js";
 import { exportSpreadsheet } from "./share.js";
 import { showGenerating, hideGenerating } from "./quotes.js";
@@ -129,8 +129,10 @@ document.getElementById("btn-go-new-match").addEventListener("click", async () =
 });
 
 // Fill the setup form's match settings (not date/opponent/venue) from an
-// existing match, or the defaults when `m` is null.
-function applyMatchSettings(m) {
+// existing match, or the defaults when `m` is null. `editing` = the form edits
+// `m` itself (so its slot settings are kept even with the team switch off);
+// otherwise `m` is just the last match, remembered only while the switch is on.
+function applyMatchSettings(m, { editing = false } = {}) {
   selectSize(m?.team_size || 5);
   if (m) {
     selectPeriods(m.quarters === 2 ? 2 : 4);
@@ -138,6 +140,17 @@ function applyMatchSettings(m) {
     if ([...formation.options].some(o => o.value === m.formation)) formation.value = m.formation;
     document.getElementById("match-length").value = String(m.quarter_length_mins ?? 10);
   }
+  const keepSlots = !!m && (editing || isAdvancedSlots());
+  const spp = keepSlots ? (m.slots_per_period || 2) : 2;
+  buildMaxSubsOptions(m?.team_size || 5, keepSlots ? m.max_subs : null, "match-max-subs");
+  if (!keepSlots || m.max_subs == null) {
+    // Default to the size's preset (buildMaxSubsOptions keeps a stale value otherwise).
+    const preset = document.querySelector('#match-max-subs option[data-preset="1"]');
+    if (preset) preset.selected = true;
+  }
+  selectSlots(spp);
+  showAdvancedSlots("match-advanced-slots",
+    editing && !!m && ((m.slots_per_period || 2) !== 2 || m.max_subs != null));
   document.getElementById("match-show-timer").checked = m ? m.show_timer !== 0 : true;
   document.getElementById("match-share-gk").checked = m ? m.share_gk !== 0 : true;
   const fairness = m?.fairness_value || 0;
@@ -162,7 +175,7 @@ async function openEditMatch(m) {
   document.querySelectorAll(".ha-btn").forEach(b =>
     b.classList.toggle("active", b.dataset.ha === state.selectedHomeAway));
 
-  applyMatchSettings(m);
+  applyMatchSettings(m, { editing: true });
 
   document.getElementById("btn-generate").disabled = false;
   document.getElementById("btn-generate").textContent = "Generate Rotation ▶";
@@ -205,6 +218,8 @@ document.getElementById("btn-select-players").addEventListener("click", async ()
     quarters: state.selectedPeriods,
     quarter_length_mins,
     show_timer,
+    slots_per_period: state.selectedSpp || 2,
+    max_subs: seasonMaxSubs(),
   };
 
   const [players, owed] = await Promise.all([
