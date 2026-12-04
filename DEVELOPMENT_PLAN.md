@@ -5,12 +5,13 @@
 > big decisions in `docs/adr/`; assistant-coach design in `docs/ASSISTANT_COACH_PLAN.md`.
 > Restructured 2026-11-24 (was 522 lines of mostly history).
 
-**State (2026-11-26):** everything through v1.1 multi-user, multi-team (T1.1), assistant
-coaches P1–P2 (T3.2), What's new, the new-coach walkthrough and "make an assistant head coach"
-is live on `app.keepthingslevel.com` for ~8 coaches (SW v76, `main` = `staging` at `8413c25`).
-637 tests collected. FA FutureFit articles are live on `keepthingslevel.com/blog/`, labelled
+**State (2026-12-04):** everything through v1.1 multi-user, multi-team (T1.1), assistant
+coaches P1–P2 (T3.2), What's new, the new-coach walkthrough, "make an assistant head coach",
+the Help page (item 8), Tinker in the plan view (item 10) and finished-match stats + reopen
+(item 12) is live on `app.keepthingslevel.com` for ~8 coaches (SW v81, `main` = `staging` at `a9a443d`).
+648 tests collected. FA FutureFit articles are live on `keepthingslevel.com/blog/`, labelled
 **"Coaching notes"** in the site nav (renamed from "Guides" 2026-11-26).
-**Pick up next:** ▶ Next up item 8 (Help page) → item 9.
+**Pick up next:** ▶ Next up item 11 (configurable slots per period — in build 2026-12-04).
 
 ## Lessons to keep (don't re-learn these)
 - **Bench-run breaking:** reordering *selection* to favour players on a run cut runs but pushed
@@ -123,7 +124,7 @@ first, then value × effort. Details for each are in the tier sections further d
      behind a red "you'll no longer have full access" warning pop-up.
    - Settings "Help & FAQ" button shows **Coming soon** (disabled) until the page below is live.
    - Marketing nav/footers/breadcrumbs: "Guides" → **"Coaching notes"** (owner: "Guides" read like help). SEO titles keep "guides".
-8. **Help section on the marketing site (owner, 2026-11-26).** Draft ready at `docs/drafts/help.html`
+8. **Help section on the marketing site — ✅ LIVE (`e314223`).** *(owner, 2026-11-26)* Draft ready at `docs/drafts/help.html`
    (8-step getting started + 15 FAQs incl. "How come Level is free?", a "Keep Level free" tip/sponsor/feedback box, FAQPage JSON-LD; owner approved copy 2026-11-26; tip button → `ko-fi.com/keepthingslevel`). **Built locally 2026-11-26, awaiting owner test + push:** moved to `marketing/help.html`, Help in every top nav + footer (phone nav tightened ≤400px so it stays one row; footers wrap), grouped/carded FAQs + numbered steps + jump links, sitemap + llms.txt, app Settings button is now a link, SW v77) — kept OFF the site because pushes to `main`
    publish `marketing/`. To ship: owner reviews the copy → move to `marketing/help.html` → add "Help"
    to nav/footers, `sitemap.xml`, `llms.txt` → turn the app's Settings button into a link to
@@ -132,15 +133,26 @@ first, then value × effort. Details for each are in the tier sections further d
 9. Then **T3.2 P3** (comments + proposals) or **T3.1** per-quarter formation in tinker, depending on
    which a coach asks for first. Open question for the owner: should assistants be able to *run*
    (not edit) any match on matchday? Today only the plan owner or head coach can.
-10. **Tinker in the plan (review) view — 🟢 BUILT on `staging` 2026-11-29 (SW v79), awaiting owner
-    test → `main`.** *Coach request.* A Tinker toggle on the single-match review **and** each
+10. **Tinker in the plan (review) view — ✅ LIVE on `main` (SW v79+).** *Coach request.* A Tinker toggle on the single-match review **and** each
     tournament "Review all plans" card: tap a player cell to open the swap picker, tap two quarter
     headers to swap whole line-ups (both now behind the toggle). Local-only edits, live per-player
     totals that go red on the existing fair-share rule, shown in both flows. Swap picker also
     improved: "Replace <name>" + a "<quarter> · <position>" reminder, bench subs first (Signal-Lime
     accent), then on-pitch rearrange options ordered GK→DEF→MID→ATT. Frontend-only; e2e parity tests.
-11. **Configurable rotations per period (slots per quarter/half) — 🔜 THIS WEEK (owner request
-    2026-11-29).** Today every period is hard-split into exactly **2** slots (start + one mid-period
+11. **Configurable rotations per period (slots per quarter/half) — 🔨 IN BUILD 2026-12-04 on
+    `feat/slots-per-period` → `staging` (owner request 2026-11-29). Do NOT merge to `main` on a
+    Friday/Saturday — coaches play at weekends.**
+
+    **Scope decisions (owner, 2026-12-04):**
+    - **Hidden by default.** A team-level Settings switch **"Advanced slot management"**
+      (`SquadDB.advanced_slots`, same pattern as `granular_positions`). Off = the setup form looks
+      exactly as today and every match uses 2 slots/period + the preset sub limit.
+    - **On** = the setup form shows two extra controls: **sub points per period (1–4)** and a
+      **sub limit** (max changes at each mid-period sub point), defaulting to the team-size preset.
+    - **Max 4 slots per period.** API validates `1 ≤ slots_per_period ≤ 4`.
+    - Sub limit stored per match/tournament as a nullable override (`mid_period_subs`; null =
+      preset), so existing matches keep the preset. It stays a **soft** cap (see Lessons).
+    - Edit-length-on-finished-match is a separate follow-on, not in this build. Today every period is hard-split into exactly **2** slots (start + one mid-period
     sub); let the coach choose `slots_per_period` (1 = no mid-period sub, 2 = today's default, 3 = two
     sub points, …) and **show minutes per slot** (e.g. a 30-min half ÷ 3 = 10-min slots) on setup +
     the plan. Real coach feedback: wanted 10-min slots in a 30-min half.
@@ -176,7 +188,7 @@ first, then value × effort. Details for each are in the tier sections further d
     - **Live timer = display only.** Show "each slot = X mins" on setup + the plan grid; the live
       match clock stays **per-period** as today (no `matchday.py`/server-clock changes). `analytics.py`
       slot→minutes becomes `period_length / slots_per_period` (today hard-codes `/2`).
-    - **Sub-cap semantics (recommended, confirm on build):** keep `mid_period_subs` as a **per-transition**
+    - **Sub-cap semantics (confirmed 2026-12-04):** `mid_period_subs` is a **per-transition**
       cap (each of the N−1 mid-period sub points allows up to that many changes) — smallest engine
       change, matches today's even→odd behaviour. (Alt: per-period budget = bigger rework; not chosen.)
 
@@ -214,8 +226,7 @@ first, then value × effort. Details for each are in the tier sections further d
       (season+tournament) that generates with a non-2 value and checks the grid + minutes label.
 
     Season⇄tournament parity throughout. Goes via `staging` (engine + `backend/**` + migration).
-12. **Finished-match review + un-finish (accidental end) — 🟢 BUILT on `staging` 2026-11-29 (SW v80),
-    awaiting owner test → `main`.** *"Coaches playing may accidentally start then end the match."* Shipped both parts:
+12. **Finished-match review + un-finish (accidental end) — ✅ LIVE on `main` (SW v80+).** *"Coaches playing may accidentally start then end the match."* Shipped both parts:
     - **Player stats from the Full Time card.** New **"Player stats"** button opens a per-player
       table — slots, **minutes** and goals — in a modal (`GET /api/matches/{id}/stats` →
       `analytics.match_stats`, same aggregator as the tournament boards so numbers agree). *Not* the

@@ -50,8 +50,15 @@ have full access" warning first.
 first-use intros (`frontend/intro.js` carousel + `frontend/intros.js` cards). Seen-state is on
 the account (`AccountDB.intros_seen`, `/api/auth/intros/{id}`). A new screen that needs an
 intro: add it to `FIRST_USE` + `INTRO_IDS` (the e2e conftest pre-marks every id as seen).
-**Help page:** draft at `docs/drafts/help.html`, NOT published (▶ Next up item 8); the app's
-Settings "Help & FAQ" button says "Coming soon" until it is.
+**Live on `main` since 2026-11-29:** Help & FAQ page (`marketing/help.html`, item 8), Tinker in
+the plan/review view (item 10) and finished-match "Player stats" + "Reopen match" (item 12,
+`GET /api/matches/{id}/stats`, `POST /api/matches/{id}/reopen`). SW v81.
+
+**In build — configurable slots per period (▶ item 11, branch `feat/slots-per-period` → `staging`):**
+behind a team-level Settings switch "Advanced slot management" (`SquadDB.advanced_slots`, off by
+default). On = setup form offers sub points per period (1–4, `slots_per_period`) and a per-match
+sub limit (`mid_period_subs` override, null = preset), with a "N slots total · M min each" readout.
+Keeper and live clock stay per-period. Not merged to `main` before a weekend. Plan in DEVELOPMENT_PLAN.md.
 
 Earlier: the **Refactor Phase (C.1–C.7)** and **Phase D.1 "Review the plan" screen**
 are done; D.2 (tinker undo/redo) was dropped, and D.3 (export revisit) is now Forward
