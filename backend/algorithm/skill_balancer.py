@@ -47,7 +47,7 @@ def balance_skills(plan: RotationPlan, config: GameConfig | None = None) -> Rota
         improved = False
         iterations += 1
         for i, j in itertools.combinations(range(len(slots)), 2):
-            if _try_best_swap(slots, i, j, cfg.mid_period_subs):
+            if _try_best_swap(slots, i, j, cfg.mid_period_subs, cfg.slots_per_period):
                 improved = True
 
     return RotationPlan(slots=slots, warnings=list(plan.warnings))
@@ -69,7 +69,9 @@ def _skill_variance(slots: list) -> float:
     return sum((t - mean) ** 2 for t in totals)
 
 
-def _try_best_swap(slots: list, i: int, j: int, mid_period_subs: int = 2) -> bool:
+def _try_best_swap(
+    slots: list, i: int, j: int, mid_period_subs: int = 2, slots_per_period: int = 2,
+) -> bool:
     """Try all outfield player pairs between slot i and slot j.
 
     Applies the best variance-reducing swap found (if any).
@@ -95,7 +97,9 @@ def _try_best_swap(slots: list, i: int, j: int, mid_period_subs: int = 2) -> boo
             continue
 
         # Check hard constraints for both directions of the swap
-        if not _swap_is_valid(slots, i, j, pos_i, player_i, pos_j, player_j, mid_period_subs):
+        if not _swap_is_valid(
+            slots, i, j, pos_i, player_i, pos_j, player_j, mid_period_subs, slots_per_period,
+        ):
             continue
 
         # Tentatively apply swap
@@ -131,6 +135,7 @@ def _swap_is_valid(
     pos_j: Position,
     player_j: Player,
     mid_period_subs: int = 2,
+    slots_per_period: int = 2,
 ) -> bool:
     """Return True if swapping player_i (at pos_i in slot i) with player_j
     (at pos_j in slot j) is valid under all hard constraints."""
@@ -163,7 +168,7 @@ def _swap_is_valid(
     # A swap can affect the transition within slot i's quarter AND slot j's quarter,
     # so we check all impacted pairs.
     if not _all_mid_quarter_limits_ok(
-        slots, i, j, pos_i, player_i, pos_j, player_j, mid_period_subs
+        slots, i, j, pos_i, player_i, pos_j, player_j, mid_period_subs, slots_per_period,
     ):
         return False
 
@@ -187,15 +192,17 @@ def _all_mid_quarter_limits_ok(
     pos_j: Position,
     player_j: Player,
     mid_period_subs: int = 2,
+    slots_per_period: int = 2,
 ) -> bool:
     """Return True if all mid-period transitions still respect sub limits after this swap."""
-    # Find every (H1, H2) pair whose transition is affected by this swap
+    # Find every within-period transition (k-1 → k) touching a swapped slot
     affected_pairs: set = set()
     for slot_idx in [i, j]:
-        partner = slot_idx + 1 if slot_idx % 2 == 0 else slot_idx - 1
-        if 0 <= partner < len(slots):
-            pair = (min(slot_idx, partner), max(slot_idx, partner))
-            affected_pairs.add(pair)
+        if slot_idx % slots_per_period != 0:  # transition into this slot is mid-period
+            affected_pairs.add((slot_idx - 1, slot_idx))
+        nxt = slot_idx + 1
+        if nxt < len(slots) and nxt % slots_per_period != 0:
+            affected_pairs.add((slot_idx, nxt))
 
     for (first_idx, second_idx) in affected_pairs:
         if not _transition_ok_after_swap(
@@ -235,6 +242,7 @@ def _transition_ok_after_swap(
     player_i: Player,
     player_j: Player,
     mid_period_subs: int = 2,
+    slots_per_period: int = 2,
 ) -> bool:
     """Check that the mid-period transition respects the sub limit."""
     first_ids = _effective_outfield_ids(slots[first_idx], first_idx, i, j, player_i, player_j)

@@ -16,7 +16,7 @@ from collections import defaultdict
 from backend.algorithm.gk_selector import select_gk_for_slots
 from backend.algorithm.skill_balancer import balance_skills
 from backend.algorithm.time_balancer import compute_target_slots
-from backend.algorithm.validator import MAX_BENCH_STREAK, soft_warnings, validate
+from backend.algorithm.validator import bench_streak_limit, soft_warnings, validate
 from backend.models.game_config import DEFAULT_CONFIG, GameConfig
 from backend.models.match import Match, Squad
 from backend.models.player import GKTier, Player
@@ -100,6 +100,7 @@ def _generate_rotation(
         players, num_slots, squad_size=n, players_per_slot=config.players_per_slot,
         share_gk=match.share_gk,
         specialist_max_slots=specialist_gk_max_slots,
+        slots_per_period=config.slots_per_period,
     )
 
     # Identify non-specialist players who will cover GK slots (ordered, de-duped by identity)
@@ -162,7 +163,9 @@ def _generate_rotation(
     # Step 4: Skill balance optimisation (soft preference)
     plan = balance_skills(plan, config)
 
-    # Step 4a: Break long bench runs using swaps that leave playing time untouched
+    # Step 4a: Even out playing time (non-default slots per period only), then
+    # break long bench runs using swaps that leave playing time untouched
+    plan = _even_out_time(plan, players, targets, config, rotation_intensity=rotation_intensity)
     plan = _break_bench_runs(plan, players, config, rotation_intensity=rotation_intensity)
 
     # Step 4b: Restore position consistency — skip only at high rotation.
@@ -259,6 +262,7 @@ def _adjust_rotation(
         players, num_slots, squad_size=len(players),
         players_per_slot=config.players_per_slot,
         share_gk=match.share_gk,
+        slots_per_period=config.slots_per_period,
     )
     non_specialist_gk = []
     seen: set = set()
@@ -307,6 +311,10 @@ def _adjust_rotation(
 
     # Skill balance on unlocked slots only
     plan = balance_skills(plan, config)
+    plan = _even_out_time(
+        plan, players, targets, config,
+        locked=set(locked_slot_map), rotation_intensity=rotation_intensity,
+    )
     if rotation_intensity < 70:
         plan = _align_mid_quarter_positions(plan, config)
 
@@ -340,17 +348,22 @@ def _fairness_diff(
 def _align_mid_quarter_positions(
     plan: RotationPlan, config: GameConfig,
 ) -> RotationPlan:
-    """Swap outfield positions within H2 slots so carried players keep their H1 position.
+    """Swap outfield positions at each mid-period sub point so carried players keep
+    the position they held in the slot before (any number of slots per period).
 
     Only swaps position *labels* within a slot — never changes which players
     are on the pitch — so sub limits and playing-time constraints are unaffected.
     DEF-restriction is explicitly checked before any swap.
     """
     outfield_pos_keys = config.formation.outfield_positions()
-    for period in range(len(plan.slots) // 2):
-        h1 = plan.slots[period * 2]
-        h2 = plan.slots[period * 2 + 1]
-        # Skip periods where either slot was manually edited by the coach
+    # Walk every within-period transition in order, so alignment carries through
+    # all of a period's slots (slot k → k+1, never across a period break).
+    for k in range(1, len(plan.slots)):
+        if config.is_period_start(k):
+            continue
+        h1 = plan.slots[k - 1]
+        h2 = plan.slots[k]
+        # Skip transitions where either slot was manually edited by the coach
         if h1.locked or h2.locked:
             continue
         for pos_key in outfield_pos_keys:
@@ -440,7 +453,7 @@ def _build_slots(
             position_sets[gk_player].add("GK")
             remaining_gk[id(gk_player)] = max(0, remaining_gk.get(id(gk_player), 0) - 1)
 
-        is_mid_period = slot_index % 2 == 1
+        is_mid_period = not config.is_period_start(slot_index)
         prev_slot = slots[-1] if slots else None
 
         # How long each player has been sitting *right now* — used only to break
@@ -460,6 +473,20 @@ def _build_slots(
                 outfield_candidates, targets, slot_counts, remaining_gk, outfield_count,
                 must_play, streaks,
             )
+            if len(outfield_players) < outfield_count:
+                # Everyone with budget left is already on — never field a short
+                # team. Top up with whoever has played least (the time-balancing
+                # passes after this even it out). Rare at 2 slots per period; at 1
+                # slot per period every slot is a period start, so it matters.
+                taken = {id(p) for p in outfield_players} | {id(gk_player)}
+                extras = sorted(
+                    (p for p in players
+                     if id(p) not in taken and p.gk_status != GKTier.SPECIALIST),
+                    key=lambda p: (slot_counts[p], -streaks.get(id(p), 0)),
+                )
+                outfield_players = outfield_players + extras[
+                    :outfield_count - len(outfield_players)
+                ]
 
         _assign_outfield_positions(
             slot, outfield_players, position_sets, slot_counts, config, rotation_intensity,
@@ -469,15 +496,18 @@ def _build_slots(
     return RotationPlan(slots=slots)
 
 
-def _players_on_long_runs(plan: RotationPlan, players: list) -> int:
-    """How far this plan's bench runs overshoot MAX_BENCH_STREAK, summed over players.
+def _players_on_long_runs(
+    plan: RotationPlan, players: list, config: GameConfig | None = None,
+) -> int:
+    """How far this plan's bench runs overshoot ``bench_streak_limit``, summed over players.
 
     A total rather than a headcount: a headcount rates a 5-slot run exactly as bad
     as a 3-slot one, so the run-breaker rejected every swap that *shortened* a run
     without fully curing it and left the worst runs untouched. Weighing the
     overshoot means a 5 → 3 move is progress and gets taken, and the objective
-    still reaches 0 only when no one sits out more than MAX_BENCH_STREAK.
+    still reaches 0 only when no one sits out more than the limit.
     """
+    limit = bench_streak_limit(config)
     total = 0
     for p in players:
         longest = current = 0
@@ -487,7 +517,7 @@ def _players_on_long_runs(plan: RotationPlan, players: list) -> int:
             else:
                 current += 1
                 longest = max(longest, current)
-        total += max(0, longest - MAX_BENCH_STREAK)
+        total += max(0, longest - limit)
     return total
 
 
@@ -534,7 +564,7 @@ def _mid_period_sub_excess(plan: RotationPlan, config: GameConfig) -> int:
     """
     excess = 0
     for i in range(1, len(plan.slots)):
-        if i % 2 == 0:  # period boundary — a different, looser limit applies
+        if config.is_period_start(i):  # period boundary — a different, looser limit applies
             continue
         prev_ids = {id(p) for p in plan.slots[i - 1].players}
         changes = sum(1 for p in plan.slots[i].players if id(p) not in prev_ids)
@@ -586,6 +616,7 @@ def _break_bench_runs(
     # for — and left keepers (one goal period + one outfield position = already
     # "two types") sitting out the longest blocks of anyone.
     type_cap = _max_pos_types(config, rotation_intensity)
+    limit = bench_streak_limit(config)
     outfield_only = [
         p for p in players if p.gk_status != GKTier.SPECIALIST
     ]
@@ -602,7 +633,7 @@ def _break_bench_runs(
         guard += 1
         for a in outfield_only:
             run = _bench_run_slots(plan, a)
-            if len(run) <= MAX_BENCH_STREAK:
+            if len(run) <= limit:
                 continue
             # Prefer breaking the run in the middle — that splits it into two
             # short runs rather than shaving one slot off the end.
@@ -627,14 +658,14 @@ def _break_bench_runs(
                         pos_t = a_positions[0]
                         if not _eligible_for(b, pos_t):
                             continue
-                        before = _players_on_long_runs(plan, players)
+                        before = _players_on_long_runs(plan, players, config)
                         subs_before = _mid_period_sub_excess(plan, config)
                         types_before = (_position_types(plan, a), _position_types(plan, b))
                         plan.slots[s].lineup[pos_s] = a
                         plan.slots[t].lineup[pos_t] = b
                         types_after = (_position_types(plan, a), _position_types(plan, b))
                         if (
-                            _players_on_long_runs(plan, players) < before
+                            _players_on_long_runs(plan, players, config) < before
                             and _mid_period_sub_excess(plan, config) <= subs_before
                             # Variety may grow up to the coach's rotation-intensity
                             # cap, never past it — and never past where a player
@@ -654,6 +685,124 @@ def _break_bench_runs(
                 if swapped:
                     break
     return plan
+
+
+def _even_out_time(
+    plan: RotationPlan, players: list, targets: dict, config: GameConfig,
+    locked: set | None = None, rotation_intensity: int = 50,
+) -> RotationPlan:
+    """Move single outfield slots from players over their target to players under it.
+
+    Only used when the coach has chosen a non-default number of slots per period
+    ("Advanced slot management"). The slot-by-slot builder has no lookahead, and
+    with 3–4 sub points per period it regularly strands someone (typically the
+    backup keeper, whose outfield chances are squeezed into the periods they're not
+    in goal) a slot or two short while another child plays extra. Each move here
+    gives one slot from A (over target) to B (under target) in a slot where A plays
+    outfield and B sits, keeping B within their position picks and the rotation
+    setting's position variety. Moves that add no mid-period sub-limit excess are
+    preferred; the sub limit is soft (fair time wins — see DEVELOPMENT_PLAN
+    "Lessons"), so failing that the least-excess move is taken. Default 2-slot
+    plans skip this pass so live plans stay exactly as they were (see
+    DEVELOPMENT_PLAN item 11).
+    """
+    if config.slots_per_period == 2:
+        return plan
+    locked = locked or set()
+    type_cap = _max_pos_types(config, rotation_intensity)
+    outfield = [p for p in players if p.gk_status != GKTier.SPECIALIST]
+
+    def count(p: Player) -> int:
+        return plan.slot_count_for_player(p)
+
+    for _ in range(4 * len(plan.slots)):
+        over = sorted(
+            (p for p in outfield if count(p) > targets.get(p, 0)),
+            key=lambda p: targets.get(p, 0) - count(p),
+        )
+        under = sorted(
+            (p for p in outfield if count(p) < targets.get(p, 0)),
+            key=lambda p: count(p) - targets.get(p, 0),
+        )
+        if not over or not under:
+            break
+        # Cheapest legal move: prefer one that adds no sub-limit excess; fair time
+        # wins over the (soft) sub limit, so otherwise take the least-excess move.
+        # A direct A→B hand-over is tried first; when there's none (e.g. the over
+        # player only plays outfield while B is in goal) a two-step chain A→C, C→B
+        # through a third player leaves C's total unchanged.
+        excess_before = _mid_period_sub_excess(plan, config)
+        best = None
+        for b in under:
+            for a in over:
+                best = _cheapest_handover(
+                    plan, config, a, b, outfield, locked, type_cap, excess_before, best,
+                )
+                if best is not None and best[0] <= 0:
+                    break
+            if best is not None and best[0] <= 0:
+                break
+        if best is None:
+            break
+        for slot, pos, player in best[1]:
+            slot.lineup[pos] = player
+    return plan
+
+
+def _handover_options(
+    plan: RotationPlan, giver: Player, taker: Player, locked: set, type_cap: int,
+    skip: int | None = None,
+) -> list:
+    """(slot, pos) pairs where ``giver`` plays outfield, ``taker`` sits and could
+    take the position (picks + rotation-setting variety)."""
+    taker_types = _position_types(plan, taker)
+    out = []
+    for s, slot in enumerate(plan.slots):
+        if s in locked or s == skip or any(pl is taker for pl in slot.players):
+            continue
+        pos = next(
+            (ps for ps, pl in slot.lineup.items() if pl is giver and ps != Position.GK), None,
+        )
+        if pos is None or not _eligible_for(taker, pos):
+            continue
+        if position_type(pos) not in taker_types and len(taker_types) >= type_cap:
+            continue
+        out.append((s, slot, pos))
+    return out
+
+
+def _cheapest_handover(
+    plan: RotationPlan, config: GameConfig, a: Player, b: Player, outfield: list,
+    locked: set, type_cap: int, excess_before: int, best: tuple | None,
+) -> tuple | None:
+    """Best (cost, [(slot, pos, new_player), ...]) moving one slot from a to b."""
+
+    def try_moves(moves: list, best: tuple | None) -> tuple | None:
+        old = [(slot, pos, slot.lineup[pos]) for slot, pos, _ in moves]
+        for slot, pos, player in moves:
+            slot.lineup[pos] = player
+        cost = _mid_period_sub_excess(plan, config) - excess_before
+        for slot, pos, player in old:
+            slot.lineup[pos] = player
+        if best is None or cost < best[0]:
+            return (cost, moves)
+        return best
+
+    for _s, slot, pos in _handover_options(plan, a, b, locked, type_cap):
+        best = try_moves([(slot, pos, b)], best)
+        if best[0] <= 0:
+            return best
+    if best is not None:
+        return best
+    for c in outfield:
+        if c is a or c is b:
+            continue
+        for s1, slot1, pos1 in _handover_options(plan, a, c, locked, type_cap):
+            for _s2, slot2, pos2 in _handover_options(plan, c, b, locked, type_cap, skip=s1):
+                best = try_moves([(slot1, pos1, c), (slot2, pos2, b)], best)
+                if best[0] <= 0:
+                    return best
+    return best
 
 
 def _bench_streaks(players: list, slots: list) -> dict:

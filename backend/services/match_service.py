@@ -139,7 +139,7 @@ def _specialist_gk_max_slots(
     This spreads their goal time so their running total tracks everyone's fair
     share: at each match we top the keeper up to the squad's fair share *so far*
     (slots played by everyone through this match ÷ squad size). A partial deficit
-    rounds up to one full goal period (goal is assigned in 2-slot periods), so the
+    rounds up to one full goal period (goal is assigned in whole periods), so the
     keeper always gets at least their share and never sits two matches running.
     Applied by the GK selector only when GK sharing is on; ignored otherwise.
 
@@ -161,9 +161,10 @@ def _specialist_gk_max_slots(
     fair_share_so_far = (prior_total + this_match_player_slots) // num_players
     spec_prior = int(prior_slots.get(specialist, 0)) if prior_slots else 0
     deficit = max(0, fair_share_so_far - spec_prior)
-    # Goal is assigned in 2-slot periods; round a partial deficit up to a full one.
-    spec_periods = (deficit + 1) // 2
-    return spec_periods * 2
+    # Goal is assigned in whole periods; round a partial deficit up to a full one.
+    spp = build_match_config(m).slots_per_period
+    spec_periods = -(-deficit // spp)
+    return spec_periods * spp
 
 
 # ── Rotation generation / adjustment ─────────────────────────────────────────────

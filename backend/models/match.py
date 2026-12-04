@@ -30,7 +30,8 @@ class Match:
         """Backward-compatible slot count. Prefer game_config.total_slots."""
         if self.game_config:
             return self.game_config.total_slots
-        return self.quarters * 2
+        from backend.models.game_config import DEFAULT_SLOTS_PER_PERIOD
+        return self.quarters * DEFAULT_SLOTS_PER_PERIOD
 
 
 @dataclass

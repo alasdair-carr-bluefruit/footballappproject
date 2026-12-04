@@ -41,7 +41,7 @@ def validate(
     violations: list = []
     violations += _check_def_restrictions(plan, all_players)
     violations += _check_position_variety(plan, all_players, cfg)
-    violations += _check_gk_mid_period_change(plan)
+    violations += _check_gk_mid_period_change(plan, cfg)
     violations += _check_mid_period_sub_limit(plan, cfg)
     violations += _check_playing_time_equality(plan, all_players, cfg)
     violations += _check_specialist_never_outfield(plan, all_players)
@@ -53,6 +53,17 @@ def validate(
 # is one full period off in a quarters match — normal rotation. Three is a kid
 # standing on the touchline long enough to notice.
 MAX_BENCH_STREAK = 2
+
+
+def bench_streak_limit(config: GameConfig | None = None) -> int:
+    """Longest acceptable bench run, in slots: one full period off (min 2).
+
+    Exactly ``MAX_BENCH_STREAK`` at the default 2 slots per period; with 3–4
+    slots a period a keeper resting one period is normal rotation, not a flag.
+    Mirrored by ``benchStreakLimit`` in frontend/pitch.js.
+    """
+    spp = config.slots_per_period if config else 2
+    return max(MAX_BENCH_STREAK, spp)
 
 # A game-time gap this wide is worth mentioning even when the coach asked for a
 # competitive plan — below it, ordinary rotation noise.
@@ -108,7 +119,7 @@ def soft_warnings(
     """
     warnings: list = []
     warnings += _warn_out_of_preference(plan, all_players)
-    warnings += _warn_bench_streak(plan, all_players)
+    warnings += _warn_bench_streak(plan, all_players, config)
     warnings += _warn_slot_spread(plan, all_players, fairness_value)
     return warnings
 
@@ -145,8 +156,11 @@ def _warn_out_of_preference(plan: RotationPlan, players: list) -> list:
     return warnings
 
 
-def _warn_bench_streak(plan: RotationPlan, players: list) -> list:
-    """Flag any unbroken run of more than MAX_BENCH_STREAK slots on the bench."""
+def _warn_bench_streak(
+    plan: RotationPlan, players: list, config: GameConfig | None = None,
+) -> list:
+    """Flag any unbroken run longer than ``bench_streak_limit`` slots on the bench."""
+    limit = bench_streak_limit(config)
     warnings = []
     total = len(plan.slots)
     for player in players:
@@ -162,7 +176,7 @@ def _warn_bench_streak(plan: RotationPlan, players: list) -> list:
             if streak > longest:
                 longest = streak
                 start_of_longest = i - streak + 1
-        if longest > MAX_BENCH_STREAK:
+        if longest > limit:
             warnings.append(
                 f"Long bench spell: {player.name} sits out {longest} slots in a "
                 f"row (slots {start_of_longest + 1}-{start_of_longest + longest} "
@@ -254,16 +268,16 @@ def _check_position_variety(plan: RotationPlan, players: list, config: GameConfi
     return violations
 
 
-def _check_gk_mid_period_change(plan: RotationPlan) -> list:
+def _check_gk_mid_period_change(plan: RotationPlan, config: GameConfig) -> list:
     violations = []
-    for i in range(0, len(plan.slots) - 1, 2):
-        if i + 1 >= len(plan.slots):
-            break
-        gk_first = plan.slots[i].gk
-        gk_second = plan.slots[i + 1].gk
+    for i in range(1, len(plan.slots)):
+        if config.is_period_start(i):
+            continue
+        gk_first = plan.slots[i - 1].gk
+        gk_second = plan.slots[i].gk
         if gk_first != gk_second:
             violations.append(
-                f"GK mid-period change in period {plan.slots[i].quarter}: "
+                f"GK mid-period change in period {config.period_of(i) + 1}: "
                 f"{getattr(gk_first, 'name', None)} -> {getattr(gk_second, 'name', None)}"
             )
     return violations
@@ -272,15 +286,15 @@ def _check_gk_mid_period_change(plan: RotationPlan) -> list:
 def _check_mid_period_sub_limit(plan: RotationPlan, config: GameConfig) -> list:
     violations = []
     max_subs = config.mid_period_subs
-    for i in range(0, len(plan.slots) - 1, 2):
-        if i + 1 >= len(plan.slots):
-            break
-        players_before = set(id(p) for p in plan.slots[i].players)
-        players_after = set(id(p) for p in plan.slots[i + 1].players)
+    for i in range(1, len(plan.slots)):
+        if config.is_period_start(i):
+            continue
+        players_before = set(id(p) for p in plan.slots[i - 1].players)
+        players_after = set(id(p) for p in plan.slots[i].players)
         changes = len(players_before - players_after)
         if changes > max_subs:
             violations.append(
-                f"Mid-period sub limit exceeded in period {plan.slots[i].quarter}: "
+                f"Mid-period sub limit exceeded in period {config.period_of(i) + 1}: "
                 f"{changes} players changed (max {max_subs})"
             )
     return violations

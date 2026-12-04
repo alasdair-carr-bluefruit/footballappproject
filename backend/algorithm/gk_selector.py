@@ -30,10 +30,12 @@ def select_gk_for_slots(
     players_per_slot: int = 5,
     share_gk: bool | None = None,
     specialist_max_slots: int | None = None,
+    slots_per_period: int = 2,
 ) -> tuple:
     """Return a list of GK assignments (one per slot) and any warnings.
 
-    GK assignments are made per-period (same GK for both sub-periods).
+    GK assignments are made per-period: the same GK for every slot of a period
+    (``slots_per_period`` of them — the keeper never changes mid-period).
 
     ``share_gk`` controls how a *specialist* keeper's time is handled:
       * True  — the keeper splits goal duty (plays alternate periods, rests the
@@ -58,12 +60,13 @@ def select_gk_for_slots(
         gk_assignments: list of length num_slots
         warnings: list of warning strings
     """
-    num_quarters = num_slots // 2
+    spp = slots_per_period
+    num_quarters = num_slots // spp
     total_player_slots = num_slots * players_per_slot
     fair_share = total_player_slots // squad_size
-    # Max GK quarters one player can take within their fair-share budget.
-    # Each GK quarter = 2 slots. Use floor(fair_share / 2) so outfield time is possible.
-    max_gk_quarters = max(1, fair_share // 2)
+    # Max GK periods one player can take within their fair-share budget.
+    # Each GK period = spp slots. Use floor(fair_share / spp) so outfield time is possible.
+    max_gk_quarters = max(1, fair_share // spp)
     # One period of headroom above the strict budget, offered only to a willing
     # keeper and only when the alternative is a child who never picked GK (see
     # _pick_gk_for_quarter). Withheld unless that extra period still leaves the
@@ -74,8 +77,8 @@ def select_gk_for_slots(
     # sharing goal duty, it's the opposite of what the coach asked for.
     stretch_gk_quarters = (
         max_gk_quarters + 1
-        if (max_gk_quarters + 1) * 2 <= fair_share + 1
-        and (max_gk_quarters + 1) * 2 <= num_slots // 2
+        if (max_gk_quarters + 1) * spp <= fair_share + 1
+        and (max_gk_quarters + 1) * spp <= num_slots // 2
         else max_gk_quarters
     )
 
@@ -96,7 +99,7 @@ def select_gk_for_slots(
         elif specialist_max_slots is not None:
             # Tournament: keeper keeps goal only up to their cross-match budget;
             # a backup covers once it's spent (keeper rests, never plays outfield).
-            spec_quarter_budget = specialist_max_slots // 2  # 2 slots per goal period
+            spec_quarter_budget = specialist_max_slots // spp  # spp slots per goal period
             other_players = [p for p in players if p is not specialist]
             backup_pool = _ranked_gk_pool(other_players, warnings)
             q_counts: dict = {}
@@ -148,14 +151,14 @@ def select_gk_for_slots(
             )
             gk_per_quarter.append(gk)
             q_counts_[id(gk)] = q_counts_.get(id(gk), 0) + 1
-        gk_per_quarter = _spread_gk_quarters(gk_per_quarter)
+        gk_per_quarter = _spread_gk_quarters(gk_per_quarter, spp)
 
-    # Expand: each quarter produces 2 slots with the same GK
-    gk_per_slot = [gk for gk in gk_per_quarter for _ in range(2)]
+    # Expand: each period produces spp slots with the same GK
+    gk_per_slot = [gk for gk in gk_per_quarter for _ in range(spp)]
     return gk_per_slot, warnings
 
 
-def _spread_gk_quarters(gk_per_quarter: list) -> list:
+def _spread_gk_quarters(gk_per_quarter: list, slots_per_period: int = 2) -> list:
     """Reorder WHO keeps goal in WHICH period so no keeper is left sitting a block.
 
     A keeper taking two of four periods has spent their whole fair share in goal,
@@ -189,9 +192,9 @@ def _spread_gk_quarters(gk_per_quarter: list) -> list:
             quarters = [i for i, g in enumerate(order) if g is keeper]
             if len(quarters) < 2:
                 continue
-            on = {i * 2 + h for i in quarters for h in (0, 1)}
+            on = {i * slots_per_period + h for i in quarters for h in range(slots_per_period)}
             longest = run = 0
-            for slot in range(n * 2):
+            for slot in range(n * slots_per_period):
                 run = 0 if slot in on else run + 1
                 longest = max(longest, run)
             bench += longest

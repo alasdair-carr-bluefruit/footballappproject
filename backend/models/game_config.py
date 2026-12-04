@@ -8,6 +8,19 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
+# Coach-chosen sub points per period ("Advanced slot management"). 2 = the
+# long-standing default (start of period + one mid-period sub).
+DEFAULT_SLOTS_PER_PERIOD = 2
+MAX_SLOTS_PER_PERIOD = 4
+
+
+def _check_slots_per_period(slots_per_period: int) -> int:
+    if not 1 <= slots_per_period <= MAX_SLOTS_PER_PERIOD:
+        raise ValueError(
+            f"slots_per_period must be 1–{MAX_SLOTS_PER_PERIOD}, got {slots_per_period}"
+        )
+    return slots_per_period
+
 _DEF_KEYS: dict[int, list[str]] = {
     1: ["CB"],
     2: ["CB", "CB2"],
@@ -83,11 +96,30 @@ class GameConfig:
     mid_period_subs: int  # max subs at mid-period transition
     break_subs: int | None  # max subs at period break (None = unlimited)
     period_label: str  # "Quarter" or "Half"
+    # Slots each period is split into. Slots nest inside periods: the keeper and
+    # the live clock stay per-period; a mid-period sub point sits between every
+    # pair of slots inside a period.
+    slots_per_period: int = DEFAULT_SLOTS_PER_PERIOD
+
+    def __post_init__(self) -> None:
+        _check_slots_per_period(self.slots_per_period)
 
     @property
     def total_slots(self) -> int:
         """Total sub-period slots in the match."""
-        return self.periods * 2
+        return self.periods * self.slots_per_period
+
+    def period_of(self, slot_index: int) -> int:
+        """0-based period a slot belongs to."""
+        return slot_index // self.slots_per_period
+
+    def is_period_start(self, slot_index: int) -> bool:
+        """True for the first slot of a period (a period-break transition, not mid-period)."""
+        return slot_index % self.slots_per_period == 0
+
+    @property
+    def slot_minutes(self) -> float:
+        return self.period_length_mins / self.slots_per_period
 
     @property
     def players_per_slot(self) -> int:
@@ -178,6 +210,7 @@ def build_tournament_config(
     match_duration_mins: int,
     has_halftime: bool,
     max_subs: int | None = None,
+    slots_per_period: int | None = None,
 ) -> GameConfig:
     """Build a GameConfig for a tournament match with custom period structure.
 
@@ -213,11 +246,13 @@ def build_tournament_config(
         mid_period_subs=mid_period_subs,
         break_subs=break_subs,
         period_label=period_label,
+        slots_per_period=DEFAULT_SLOTS_PER_PERIOD if slots_per_period is None else slots_per_period,
     )
 
 
 def season_config(
     team_size: int, formation: str, quarters: int, quarter_length_mins: float,
+    slots_per_period: int | None = None, mid_period_subs: int | None = None,
 ) -> GameConfig:
     """Build a GameConfig for a season match, honouring the stored period structure.
 
@@ -226,22 +261,35 @@ def season_config(
     (via ``build_match_config``) resolve through here, so ``total_slots`` and
     ``period_label`` never disagree. ``quarters`` is the coach's chosen period
     count (2 = halves, 4 = quarters), which may differ from the size's preset.
+    ``slots_per_period`` / ``mid_period_subs`` are the coach's "Advanced slot
+    management" overrides (``None`` = default 2 / the size's preset cap).
     """
+    spp = _check_slots_per_period(
+        DEFAULT_SLOTS_PER_PERIOD if slots_per_period is None else slots_per_period
+    )
     try:
         preset = get_config(team_size, formation)
     except KeyError:
         preset = None
 
     if preset and quarters == preset.periods:
-        # Preset period count — reuse it, but reflect the coach's chosen length.
-        if quarter_length_mins == preset.period_length_mins:
-            return preset
-        return replace(preset, period_length_mins=quarter_length_mins)
+        # Preset period count — reuse it, but reflect the coach's choices.
+        cfg = preset
+        if quarter_length_mins != preset.period_length_mins:
+            cfg = replace(cfg, period_length_mins=quarter_length_mins)
+        if spp != cfg.slots_per_period:
+            cfg = replace(cfg, slots_per_period=spp)
+        if mid_period_subs is not None and mid_period_subs != cfg.mid_period_subs:
+            cfg = replace(cfg, mid_period_subs=mid_period_subs)
+        return cfg
 
     # Build a custom config with the user's chosen period count
     period_label = "Half" if quarters == 2 else "Quarter"
     break_subs = None if quarters == 2 else (preset.break_subs if preset else 5)
-    mid_subs = preset.mid_period_subs if preset else 2
+    if mid_period_subs is not None:
+        mid_subs = mid_period_subs
+    else:
+        mid_subs = preset.mid_period_subs if preset else 2
     return GameConfig(
         team_size=team_size,
         formation=Formation.parse(formation),
@@ -250,4 +298,5 @@ def season_config(
         mid_period_subs=mid_subs,
         break_subs=break_subs,
         period_label=period_label,
+        slots_per_period=spp,
     )
