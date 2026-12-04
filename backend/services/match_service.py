@@ -52,8 +52,12 @@ def build_match_config(m: MatchDB) -> GameConfig:
         total_duration = m.quarters * m.quarter_length_mins
         return build_tournament_config(
             m.team_size, m.formation, total_duration, m.quarters > 1, m.max_subs,
+            m.slots_per_period,
         )
-    return season_config(m.team_size, m.formation, m.quarters, m.quarter_length_mins)
+    return season_config(
+        m.team_size, m.formation, m.quarters, m.quarter_length_mins,
+        slots_per_period=m.slots_per_period, mid_period_subs=m.max_subs,
+    )
 
 
 def rotation_response(
@@ -63,9 +67,12 @@ def rotation_response(
     and tournament alike. One builder on purpose: the tournament router used to keep its
     own copy, which had silently fallen behind (no `hide_score` / `show_timer`)."""
     try:
-        period_label = build_match_config(m).period_label
+        cfg = build_match_config(m)
+        period_label = cfg.period_label
+        mid_period_subs = cfg.mid_period_subs
     except Exception:
         period_label = "Period" if m.tournament_id else "Quarter"
+        mid_period_subs = None
     return {
         "match": {
             "id": m.id,
@@ -81,6 +88,13 @@ def rotation_response(
             "rotation_intensity": m.rotation_intensity,
             "share_gk": m.share_gk,
             "period_label": period_label,
+            # Slots each period splits into (1–4) — the frontend groups the plan,
+            # labels slots and shows "M min each" from this. Never assume 2.
+            "slots_per_period": m.slots_per_period,
+            "quarters": m.quarters,
+            "quarter_length_mins": m.quarter_length_mins,
+            "mid_period_subs": mid_period_subs,
+            "max_subs": m.max_subs,
             "home_away": m.home_away,
             "opponent_goals": m.opponent_goals,
             "own_goals": m.own_goals,  # opposition own goals (count for us, no named scorer)

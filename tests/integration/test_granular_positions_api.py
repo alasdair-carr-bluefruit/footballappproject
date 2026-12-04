@@ -36,7 +36,9 @@ def test_toggle_round_trip_and_older_clients_leave_it_alone(client: TestClient):
     # A rename from a client that doesn't know the field keeps the toggle.
     client.put("/api/squad/info", json={"team_name": "Reds FC", "team_logo": ""})
     info = client.get("/api/squad/info").json()
-    assert info == {"team_name": "Reds FC", "team_logo": "", "granular_positions": True}
+    assert info == {
+        "team_name": "Reds FC", "team_logo": "", "granular_positions": True, "advanced_slots": False,
+    }
     # Flipping the toggle alone doesn't touch the name.
     client.put("/api/squad/info", json={"granular_positions": False})
     assert client.get("/api/squad/info").json()["team_name"] == "Reds FC"

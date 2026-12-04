@@ -18,6 +18,9 @@ class SquadDB(SQLModel, table=True):
     # Read position picks granularly (LB/CB/RB…) instead of by band. Picks are
     # stored either way, so switching this off and on again loses nothing.
     granular_positions: bool = Field(default=False, sa_column_kwargs={"server_default": false()})
+    # "Advanced slot management": show the slots-per-period + sub-limit controls on
+    # the setup form. UI-only switch — matches store their own values either way.
+    advanced_slots: bool = Field(default=False, sa_column_kwargs={"server_default": false()})
 
 
 # ── Multi-user identity (v1.1) ──────────────────────────────────────────────────
@@ -136,6 +139,8 @@ class TournamentDB(SQLModel, table=True):
     match_duration_mins: int = 10  # total match duration (one period if no halftime)
     has_halftime: int = 0  # 0=False, 1=True (SQLite has no native bool)
     max_subs: int | None = None  # coach-set mid-period sub cap; None = per-size preset default
+    # Slots each period is split into (1–4; 2 = start + one mid-period sub)
+    slots_per_period: int = Field(default=2, sa_column_kwargs={"server_default": "2"})
     show_timer: int = 1  # 0=hide the match clock, 1=show (applied to this tournament's matches)
     fairness_value: int = 50  # 0=equal time, 100=start strong
     rotation_intensity: int = 50
@@ -183,8 +188,11 @@ class MatchDB(SQLModel, table=True):
     fairness_value: int = 0  # 0-100 slider raw value
     rotation_intensity: int = 50  # 0 = specialist, 100 = all-rounder
     share_gk: int = 1  # 1=specialist keeper rotates for equal time, 0=in goal all match
-    # tournament only: coach-set mid-period sub cap (None = preset default)
+    # coach-set mid-period sub cap (None = preset default). Tournaments always;
+    # season matches via "Advanced slot management".
     max_subs: int | None = None
+    # Slots each period is split into (1–4; 2 = start + one mid-period sub)
+    slots_per_period: int = Field(default=2, sa_column_kwargs={"server_default": "2"})
     home_away: str = "home"  # "home" or "away"
     opponent_goals: int = 0
     own_goals: int = 0  # own goals scored by the opposition — count for us, no named scorer

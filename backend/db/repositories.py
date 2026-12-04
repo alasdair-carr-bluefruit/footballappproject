@@ -97,7 +97,8 @@ def match_db_to_domain(
         has_halftime = m.quarters > 1
         try:
             config = build_tournament_config(
-                m.team_size, m.formation, total_duration, has_halftime, m.max_subs
+                m.team_size, m.formation, total_duration, has_halftime, m.max_subs,
+                m.slots_per_period,
             )
         except (ValueError, KeyError):
             config = None
@@ -107,7 +108,8 @@ def match_db_to_domain(
         # on total_slots / period_label.
         try:
             config = season_config(
-                m.team_size, m.formation, m.quarters, m.quarter_length_mins
+                m.team_size, m.formation, m.quarters, m.quarter_length_mins,
+                slots_per_period=m.slots_per_period, mid_period_subs=m.max_subs,
             )
         except (KeyError, ValueError):
             config = None

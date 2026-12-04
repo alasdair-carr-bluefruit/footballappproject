@@ -46,8 +46,9 @@ def _aggregate(session: Session, matches: list[MatchDB]) -> dict[int, dict[str, 
     """Per-player slot/minute/goal/position aggregation across the given matches.
 
     Returns {pid: {"slots_played","minutes","goals","positions","match_ids"}}.
-    Minutes derive from each match's period length — one slot is half a period, so
-    a slot is worth ``quarter_length_mins / 2`` minutes; summed per-match so mixed
+    Minutes derive from each match's period length — a period is split into
+    ``slots_per_period`` slots (default 2), so a slot is worth
+    ``quarter_length_mins / slots_per_period`` minutes; summed per-match so mixed
     period lengths stay correct. Names/availability are resolved by callers.
     """
     rotations = _rotations_by_match(session, matches)
@@ -62,7 +63,7 @@ def _aggregate(session: Session, matches: list[MatchDB]) -> dict[int, dict[str, 
     for m in matches:
         if m.id not in rotations:
             continue
-        slot_mins = m.quarter_length_mins / 2
+        slot_mins = m.quarter_length_mins / (m.slots_per_period or 2)
         for slot in get_plan_slots(session, m.id):
             for pos, pid in slot["lineup"].items():
                 if not pid:
@@ -132,7 +133,7 @@ def owed_minutes(session: Session, squad_id: int) -> list[dict[str, Any]]:
         share_group = (available - removed) | rested
         if not share_group:
             continue
-        slot_mins = m.quarter_length_mins / 2
+        slot_mins = m.quarter_length_mins / (m.slots_per_period or 2)
         played: dict[int, float] = {}
         for slot in get_plan_slots(session, m.id):
             for pid in slot["lineup"].values():

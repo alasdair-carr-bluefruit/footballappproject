@@ -24,6 +24,7 @@ class TeamInfo(BaseModel):
     team_name: str = ""
     team_logo: str = ""  # base64 DataURL
     granular_positions: bool = False
+    advanced_slots: bool = False
 
 
 class TeamInfoUpdate(BaseModel):
@@ -31,12 +32,14 @@ class TeamInfoUpdate(BaseModel):
     team_name: str | None = None
     team_logo: str | None = None
     granular_positions: bool | None = None
+    advanced_slots: bool | None = None
 
 
 def _team_info(squad: SquadDB) -> TeamInfo:
     return TeamInfo(
         team_name=squad.team_name, team_logo=squad.team_logo,
         granular_positions=bool(squad.granular_positions),
+        advanced_slots=bool(squad.advanced_slots),
     )
 
 
@@ -57,6 +60,8 @@ def update_team_info(
         squad.team_logo = info.team_logo
     if info.granular_positions is not None:
         squad.granular_positions = info.granular_positions
+    if info.advanced_slots is not None:
+        squad.advanced_slots = info.advanced_slots
     session.add(squad)
     session.commit()
     session.refresh(squad)

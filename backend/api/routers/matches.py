@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import delete as sql_delete
 from sqlmodel import Session, select
 
@@ -42,6 +42,7 @@ from backend.db.repositories import (
 )
 from backend.models.game_config import (
     DEFAULT_FORMATIONS,
+    MAX_SLOTS_PER_PERIOD,
     PRESET_CONFIGS,
     get_config,
 )
@@ -69,6 +70,10 @@ class MatchCreate(BaseModel):
     share_gk: int = 1  # 1=specialist keeper rotates for equal time, 0=in goal all match
     home_away: str = "home"
     show_timer: int = 1  # 0=hide the match clock, 1=show
+    # "Advanced slot management": slots each period splits into, and the coach's
+    # cap on changes at each mid-period sub point (None = the size's preset).
+    slots_per_period: int = Field(2, ge=1, le=MAX_SLOTS_PER_PERIOD)
+    max_subs: int | None = Field(None, ge=1, le=11)
 
 
 class MatchRead(BaseModel):
@@ -92,6 +97,8 @@ class MatchRead(BaseModel):
     current_slot: int = 0
     our_goals: int = 0  # team total: player goals + opposition own goals (for match list display)
     show_timer: int = 1
+    slots_per_period: int = 2
+    max_subs: int | None = None
     # Authorship (assistant-created plans): may the caller edit/run this match, and
     # who made it (name only set when it wasn't the head coach).
     can_edit: bool = True
@@ -151,6 +158,8 @@ def _match_read(
         current_slot=m.current_slot,
         our_goals=our_goals,
         show_timer=m.show_timer,
+        slots_per_period=m.slots_per_period,
+        max_subs=m.max_subs,
     )
 
 
@@ -220,6 +229,8 @@ class MatchUpdate(BaseModel):
     share_gk: int | None = None
     home_away: str | None = None
     show_timer: int | None = None
+    slots_per_period: int | None = Field(None, ge=1, le=MAX_SLOTS_PER_PERIOD)
+    max_subs: int | None = Field(None, ge=1, le=11)
 
 
 @router.put("/{match_id}", response_model=MatchRead)
@@ -935,5 +946,6 @@ def get_game_configs() -> dict[str, Any]:
             "period_label": sample.period_label,
             "mid_period_subs": sample.mid_period_subs,
             "break_subs": sample.break_subs,
+            "max_slots_per_period": MAX_SLOTS_PER_PERIOD,
         }
     return configs
