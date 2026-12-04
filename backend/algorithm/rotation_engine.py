@@ -16,7 +16,12 @@ from collections import defaultdict
 from backend.algorithm.gk_selector import select_gk_for_slots
 from backend.algorithm.skill_balancer import balance_skills
 from backend.algorithm.time_balancer import compute_target_slots
-from backend.algorithm.validator import bench_streak_limit, soft_warnings, validate
+from backend.algorithm.validator import (
+    EQUAL_FAIRNESS_MAX,
+    bench_streak_limit,
+    soft_warnings,
+    validate,
+)
 from backend.models.game_config import DEFAULT_CONFIG, GameConfig
 from backend.models.match import Match, Squad
 from backend.models.player import GKTier, Player
@@ -43,6 +48,11 @@ def _fairness_value_for(match: Match) -> int:
     if fairness_value == 0 and match.fairness == "competitive":
         fairness_value = 60
     return fairness_value
+
+
+def _is_equal_time(match: Match, fairness_value: int) -> bool:
+    """True when the plan targets equal time (mirrors ``compute_target_slots``)."""
+    return not (match.fairness == "competitive" and fairness_value > EQUAL_FAIRNESS_MAX)
 
 
 def generate_rotation(
@@ -163,9 +173,12 @@ def _generate_rotation(
     # Step 4: Skill balance optimisation (soft preference)
     plan = balance_skills(plan, config)
 
-    # Step 4a: Even out playing time (non-default slots per period only), then
-    # break long bench runs using swaps that leave playing time untouched
-    plan = _even_out_time(plan, players, targets, config, rotation_intensity=rotation_intensity)
+    # Step 4a: Even out playing time, then break long bench runs using swaps
+    # that leave playing time untouched
+    plan = _even_out_time(
+        plan, players, targets, config, rotation_intensity=rotation_intensity,
+        equal_time=_is_equal_time(match, fairness_value),
+    )
     plan = _break_bench_runs(plan, players, config, rotation_intensity=rotation_intensity)
 
     # Step 4b: Restore position consistency — skip only at high rotation.
@@ -314,6 +327,7 @@ def _adjust_rotation(
     plan = _even_out_time(
         plan, players, targets, config,
         locked=set(locked_slot_map), rotation_intensity=rotation_intensity,
+        equal_time=_is_equal_time(match, fairness_value),
     )
     if rotation_intensity < 70:
         plan = _align_mid_quarter_positions(plan, config)
@@ -689,24 +703,29 @@ def _break_bench_runs(
 
 def _even_out_time(
     plan: RotationPlan, players: list, targets: dict, config: GameConfig,
-    locked: set | None = None, rotation_intensity: int = 50,
+    locked: set | None = None, rotation_intensity: int = 50, equal_time: bool = False,
 ) -> RotationPlan:
     """Move single outfield slots from players over their target to players under it.
 
-    Only used when the coach has chosen a non-default number of slots per period
-    ("Advanced slot management"). The slot-by-slot builder has no lookahead, and
-    with 3–4 sub points per period it regularly strands someone (typically the
-    backup keeper, whose outfield chances are squeezed into the periods they're not
-    in goal) a slot or two short while another child plays extra. Each move here
+    The slot-by-slot builder has no lookahead, so it regularly strands someone
+    (typically the backup keeper, whose outfield chances are squeezed into the
+    periods they're not in goal) a slot or two short while another child plays
+    extra. Worst case before this pass: 9v9 halves with 11–12 players had a 2-slot
+    gap in every plan. Each move here
     gives one slot from A (over target) to B (under target) in a slot where A plays
     outfield and B sits, keeping B within their position picks and the rotation
     setting's position variety. Moves that add no mid-period sub-limit excess are
     preferred; the sub limit is soft (fair time wins — see DEVELOPMENT_PLAN
-    "Lessons"), so failing that the least-excess move is taken. Default 2-slot
-    plans skip this pass so live plans stay exactly as they were (see
-    DEVELOPMENT_PLAN item 11).
+    "Lessons"), so failing that the least-excess move is taken.
+
+    Runs for every non-default slots-per-period plan, and for default 2-slot plans
+    on equal time. Measured 2026-12-04 over 30 seeds × every size/squad/keeper mix:
+    on equal time it cut plans with a >1-slot outfield gap from 26–65% to 2–3%
+    across 5v5–9v9 without lengthening any bench run. 2-slot *competitive* plans
+    skip it: there it pushed towards the skill-weighted targets and raised
+    playing-time flags in 5v5–7v7 (e.g. 55% → 63%), so they stay as they were.
     """
-    if config.slots_per_period == 2:
+    if config.slots_per_period == 2 and not equal_time:
         return plan
     locked = locked or set()
     type_cap = _max_pos_types(config, rotation_intensity)

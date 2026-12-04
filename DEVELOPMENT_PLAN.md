@@ -161,10 +161,14 @@ first, then value × effort. Details for each are in the tier sections further d
     - **Even-out-time pass** (`rotation_engine._even_out_time`): with 3–4 slots/period the greedy
       builder left ~20–100% of plans with a >1-slot gap; the pass (direct or two-step hand-overs,
       fair time over the soft sub cap) brings 1/3/4-slot plans to 0% over 200 seeds × 8 squads.
-      **Gated to `slots_per_period != 2`** so live plans are unchanged. It would also fix the
-      pre-existing 9v9 gap below — enable for 2 only after measuring (Lessons: bench-run breaking).
-    - **Pre-existing 9v9 gap (production today):** 9v9 halves, 12 players (one preferred keeper +
-      one can-play backup) gets a 2-slot playing-time spread in 100% of seeds (13 players: 32%).
+      **Now also runs on default 2-slot plans in equal-time mode (2026-12-04, measured).** Still
+      skipped for 2-slot *competitive* plans — there it raised playing-time flags (5v5–7v7 ~55% → 63–72%),
+      so those are unchanged vs before (verified identical over 30 seeds × all sizes/squads).
+    - **9v9 gap — FIXED (2026-12-04, equal time):** 9v9 halves, 11–12 players (preferred keeper +
+      can-play backup) had a 2-slot spread in 100% of plans. Enabling the pass for 2-slot equal plans
+      cut >1-slot outfield gaps 9v9 64.7% → 2.1%, 7v7 30% → 3%, 6v6 40% → 3%, 5v5 26% → 3%; no
+      longer bench runs; mid-period sub-limit excess (soft) 0 → 0.7% in 9v9. Regression test
+      `test_9v9_equal_time.py`. Goes via staging (algorithm change).
     - **Short team fixed (production bug):** a period-start slot could field one player short in
       competitive mode (5 of 4,608 sampled default plans). Now topped up; regression test
       `test_full_team_every_slot.py`. The only change to default (2-slot) plans — verified by
