@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slots staging test plan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work — a tester's run sheet, calm and exact
+   IDEA the Level app's own matchday card: studio green, chalk, one lime action
+   PICTURE a spirit-level progress bar: the bubble slides to level as checks pass
+   COLOUR studio green ground, chalk ink, signal lime for pass, amber for fail
+   TYPE Space Mono titles + Inter text
+   LAYOUT one column of sections, each a timed block of Given/When/Then cards; sticky level bar */
+:root{color-scheme:dark;--bg:#0A2619;--card:#0B1210;--ink:#F2F4EE;--dim:#A9B8AE;--lime:#A4CC46;--on:#0A2619;--amber:#F5B544;--line:rgba(242,244,238,.14)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:760px;margin:0 auto;padding:0 max(16px,4vw) 64px}
+h1{font:700 clamp(28px,6vw,40px)/1.05 "Space Mono",monospace;letter-spacing:-.02em;margin:28px 0 8px;text-wrap:balance}
+.lede{color:var(--dim);margin:0 0 20px;max-width:62ch}
+.level{position:sticky;top:0;z-index:5;background:var(--bg);padding:12px 0 14px;border-bottom:1px solid var(--line)}
+.vial{position:relative;height:30px;border-radius:15px;background:linear-gradient(#123524,#0d2a1c);border:1px solid var(--line);overflow:hidden}
+.vial::before,.vial::after{content:"";position:absolute;top:4px;bottom:4px;width:2px;background:rgba(242,244,238,.35);left:calc(50% - 22px)}
+.vial::after{left:calc(50% + 20px)}
+.fill{position:absolute;inset:0 auto 0 0;width:0;background:rgba(164,204,70,.22);transition:width .4s}
+.bubble{position:absolute;top:5px;width:38px;height:18px;border-radius:9px;background:radial-gradient(circle at 35% 35%,#e9f7c4,var(--lime));left:0;transition:left .4s}
+.levelrow{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;margin-top:8px;font-size:14px;color:var(--dim)}
+.levelrow b{color:var(--ink);font-variant-numeric:tabular-nums}
+.levelrow .bad b{color:var(--amber)}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid var(--lime);outline-offset:2px}
+.primary{background:var(--lime);color:var(--on);border-color:var(--lime)}
+section{margin-top:28px}
+.sechead{display:flex;align-items:baseline;justify-content:space-between;gap:12px;border-bottom:2px solid var(--lime);padding-bottom:6px}
+h2{font:700 20px/1.2 "Space Mono",monospace;margin:0}
+.mins{white-space:nowrap;color:var(--lime);font:700 14px "Space Mono",monospace}
+.why{color:var(--dim);font-size:15px;margin:8px 0 4px}
+.setup{background:rgba(242,244,238,.05);border-radius:10px;padding:10px 12px;margin:10px 0;font-size:15px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:10px}
+.card.pass{border-color:var(--lime)}
+.card.fail{border-color:var(--amber)}
+.id{font:700 13px "Space Mono",monospace;color:var(--dim)}
+.gwt{display:grid;grid-template-columns:4.2em minmax(0,1fr);gap:4px 10px;margin:6px 0 10px}
+.gwt dt{font:700 14px "Space Mono",monospace;color:var(--lime);padding-top:1px}
+.gwt dd{margin:0}
+.res{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.res button[aria-pressed=true].p{background:var(--lime);color:var(--on);border-color:var(--lime)}
+.res button[aria-pressed=true].f{background:var(--amber);color:var(--on);border-color:var(--amber)}
+textarea{width:100%;font:15px Inter,sans-serif;color:var(--ink);background:#0f1c15;border:1px solid var(--line);border-radius:8px;padding:8px;margin-top:8px;min-height:44px;resize:vertical}
+code{font:14px "Space Mono",monospace;background:rgba(242,244,238,.08);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.note{font-size:14px;color:var(--dim);margin-top:24px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--lime);color:var(--on);padding:10px 16px;border-radius:10px;font-weight:700;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){.fill,.bubble{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Slots per period: staging test plan</h1>
+  <p class="lede">About 55 minutes on <code>staging.keepthingslevel.com</code>, on your phone. Work top to bottom: section A is the one that protects live coaches, so do it first. Mark each check Pass or Fail, add a note on anything odd, then use Copy results and paste it back to Claude.</p>
+
+  <div class="level" aria-live="polite">
+    <div class="vial" aria-hidden="true"><div class="fill" id="fill"></div><div class="bubble" id="bubble"></div></div>
+    <div class="levelrow">
+      <span><b id="done">0</b> of <b id="total">0</b> checked</span>
+      <span><b id="passed">0</b> passed</span>
+      <span class="bad"><b id="failed">0</b> failed</span>
+      <span><b id="budget">0</b> min planned</span>
+    </div>
+    <div class="tools">
+      <button class="primary" id="copy" type="button">Copy results</button>
+      <button id="reset" type="button">Clear all</button>
+    </div>
+  </div>
+
+  <div id="plan"></div>
+
+  <p class="note">Ticks and notes are kept in this browser only. Built 4 Dec 2026 against <code>feat/slots-per-period</code> (service worker v82, migration <code>b6e2c8f4a1d3</code>).</p>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const SECTIONS = [
+  { id:"S", title:"Get ready", mins:3,
+    why:"Make sure your phone is running the new version, not a cached one.",
+    checks:[
+      { id:"S1", g:"I'm signed in to staging on my phone", w:"I open Settings → App → Check for updates", t:"the app reloads, and Settings has a new \"Match setup\" section (head coach only)" },
+    ]},
+  { id:"A", title:"A · Switch off: nothing has changed", mins:12,
+    why:"Most important. With the switch off, which is how every live coach will start, the app must look and plan exactly as it does today.",
+    setup:"Leave Settings → Match setup → Advanced slot management OFF.",
+    checks:[
+      { id:"A1", g:"the switch is off", w:"I tap New match", t:"there's no \"How often do you sub?\" box: the form looks the same as on the live app" },
+      { id:"A2", g:"a 5v5, 4 × 10-min quarters match", w:"I generate the plan", t:"the plan has 8 slots with headers Q1 start / Q1 mid … Q4 mid, and there's no \"slots total\" line above the grid" },
+      { id:"A3", g:"an existing staging match created before today", w:"I open it", t:"it opens normally with the same plan as before (slot count unchanged)" },
+      { id:"A4", g:"the switch is off", w:"I tap New tournament", t:"there's no \"How often do you sub?\" box; Max substitutions is still there as before" },
+      { id:"A5", g:"a new 5v5 tournament (no half-time)", w:"I create it and generate all matches", t:"each match has 2 slots (start / mid), the same as the live app" },
+    ]},
+  { id:"B", title:"B · Live clock uses the real quarter length", mins:8,
+    why:"The fix: \"time's up\" used to assume 10-minute quarters. Short quarters make it quick to test.",
+    setup:"New match, 5v5, 4 Quarters, Minutes per quarter = 1.5, Show timer ON. Generate, then Start Match.",
+    checks:[
+      { id:"B1", g:"the clock shows under 1:00 in Q1", w:"I tap Next until I reach Q2 start", t:"I get the \"Start Quarter 2, or just browsing ahead?\" prompt, and the clock keeps running (not reset)" },
+      { id:"B2", g:"I chose \"Just browsing\", went back to Q1, and the clock is now past 1:00", w:"I tap Next until I reach Q2 start", t:"Quarter 2 starts straight away (toast \"Quarter 2 started\") and the clock resets to 0:00. On the old code you'd have got the prompt again." },
+      { id:"B3", g:"a match with the timer switched OFF", w:"I tap Next into the next quarter", t:"I always get the Start-quarter prompt; nothing depends on time" },
+    ]},
+  { id:"C", title:"C · Switch on: a season match with 3 rotations", mins:18,
+    why:"The real coach case: 10-minute slots in a 30-minute half.",
+    setup:"Settings → Match setup → turn Advanced slot management ON.",
+    checks:[
+      { id:"C1", g:"I've just turned the switch on", w:"I look at the screen", t:"a toast confirms it's on, and it stays on after leaving and reopening Settings" },
+      { id:"C2", g:"New match, set to 5v5, 4 Quarters, 10 minutes per quarter", w:"I look at the new box", t:"\"How often do you sub?\" shows 2 selected and the readout says \"8 slots total · 5 min each\" (the form remembers your last match, so set these first)" },
+      { id:"C3", g:"I pick 7v7, 2 Halves, 30 minutes per half", w:"I tap 3", t:"the readout says \"6 slots total · 10 min each\" and the hint says \"Start of the half + two subs during it\"" },
+      { id:"C4", g:"3 is selected", w:"I tap 1, then 3 again", t:"with 1 the \"Max players changed…\" picker disappears, and with 3 it's back, showing the 7v7 default marked \"(default)\"" },
+      { id:"C5", g:"7v7, 2 × 30-min halves, 3 rotations", w:"I generate the plan", t:"the review shows \"6 slots total · 10 min each\", two tables headed H1 start / +10′ / +20′ and H2 the same, and the keeper doesn't change within a half" },
+      { id:"C6", g:"the review screen", w:"I check Slots per player", t:"outfield players are within 1 slot of each other (a specialist keeper resting a half is expected)" },
+      { id:"C7", g:"the review screen", w:"I tap Tinker and swap two players, then Done", t:"the swap sticks and the totals update; no errors" },
+      { id:"C8", g:"the plan is ready", w:"I tap Share", t:"the team-sheet image shows two tables of three columns, H1a–H1c and H2a–H2c" },
+      { id:"C9", g:"I start the match", w:"I look at the pitch, then tap Next", t:"it reads \"Slot 1 of 6\" with label H1a; sub arrows show who's coming on; Next goes to H1b, then H1c, then the H2 start prompt" },
+      { id:"C10", g:"I play through to full time", w:"I open Player stats on the Full Time card", t:"each player's minutes = slots played × 10" },
+      { id:"C11", g:"the switch is on", w:"I create a second match \"Edit test\" with 4 rotations and generate it (don't start it)", t:"each half or quarter shows 4 columns: start, then three +x′ minute marks" },
+    ]},
+  { id:"D", title:"D · Tournament parity", mins:9,
+    why:"Season and tournament must behave the same.",
+    setup:"Switch still ON.",
+    checks:[
+      { id:"D1", g:"New tournament, 5v5, Match Duration 20, half-time ON", w:"I tap 4 under \"How often do you sub?\"", t:"the readout says \"8 slots total · 2.5 min each\" and the wording says \"half\"" },
+      { id:"D2", g:"half-time OFF", w:"I look at the readout", t:"it says \"4 slots total · 5 min each\" and the wording says \"match\"" },
+      { id:"D3", g:"the half-time ON, 4-rotation tournament", w:"I create it, generate all matches and open one", t:"its plan has 8 slots, and the keeper only changes at half-time" },
+      { id:"D4", g:"that tournament with planned matches", w:"I edit it, set rotations to 1 and save", t:"the planned matches are re-planned with 2 slots (H1, H2), with no start/mid sub-labels" },
+    ]},
+  { id:"E", title:"E · Switch back off", mins:5,
+    why:"Turning it off must not reset matches that already use it.",
+    setup:"Settings → Match setup → turn Advanced slot management OFF.",
+    checks:[
+      { id:"E1", g:"the switch is off again", w:"I tap New match", t:"the box is hidden again and a generated plan is the normal 8 slots" },
+      { id:"E2", g:"the \"Edit test\" match from C11 (4 rotations)", w:"I tap its ✎ edit button", t:"the box is shown for this match with 4 selected, and saving keeps 4" },
+    ]},
+];
+
+const KEY = "level-slots-testplan-v1";
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { saved = {}; }
+const store = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {} };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+
+const plan = document.getElementById("plan");
+plan.innerHTML = SECTIONS.map(sec => `
+  <section>
+    <div class="sechead"><h2>${esc(sec.title)}</h2><span class="mins">${sec.mins} min</span></div>
+    <p class="why">${esc(sec.why)}</p>
+    ${sec.setup ? `<div class="setup"><strong>Set up:</strong> ${esc(sec.setup)}</div>` : ""}
+    ${sec.checks.map(c => `
+      <div class="card" id="card-${c.id}">
+        <span class="id">${c.id}</span>
+        <dl class="gwt"><dt>Given</dt><dd>${esc(c.g)}</dd><dt>When</dt><dd>${esc(c.w)}</dd><dt>Then</dt><dd>${esc(c.t)}</dd></dl>
+        <div class="res">
+          <button type="button" class="p" data-id="${c.id}" data-v="pass" aria-pressed="false">Pass</button>
+          <button type="button" class="f" data-id="${c.id}" data-v="fail" aria-pressed="false">Fail</button>
+        </div>
+        <textarea id="note-${c.id}" data-id="${c.id}" placeholder="Notes (optional)" aria-label="Notes for ${c.id}"></textarea>
+      </div>`).join("")}
+  </section>`).join("");
+
+const all = SECTIONS.flatMap(s => s.checks);
+document.getElementById("total").textContent = all.length;
+document.getElementById("budget").textContent = SECTIONS.reduce((a, s) => a + s.mins, 0);
+
+function paint() {
+  let pass = 0, fail = 0;
+  all.forEach(c => {
+    const st = saved[c.id] || {};
+    const card = document.getElementById("card-" + c.id);
+    card.classList.toggle("pass", st.v === "pass");
+    card.classList.toggle("fail", st.v === "fail");
+    card.querySelectorAll(".res button").forEach(b => b.setAttribute("aria-pressed", String(st.v === b.dataset.v)));
+    const ta = document.getElementById("note-" + c.id);
+    if (document.activeElement !== ta) ta.value = st.n || "";
+    if (st.v === "pass") pass++;
+    if (st.v === "fail") fail++;
+  });
+  const done = pass + fail;
+  document.getElementById("done").textContent = done;
+  document.getElementById("passed").textContent = pass;
+  document.getElementById("failed").textContent = fail;
+  const pct = all.length ? done / all.length : 0;
+  document.getElementById("fill").style.width = (pct * 100) + "%";
+  document.getElementById("bubble").style.left = `calc(${pct * 50}% - ${pct * 19}px)`;
+}
+
+plan.addEventListener("click", e => {
+  const b = e.target.closest(".res button");
+  if (!b) return;
+  const st = saved[b.dataset.id] || (saved[b.dataset.id] = {});
+  st.v = st.v === b.dataset.v ? undefined : b.dataset.v;
+  store(); paint();
+});
+plan.addEventListener("input", e => {
+  const ta = e.target.closest("textarea");
+  if (!ta) return;
+  (saved[ta.dataset.id] || (saved[ta.dataset.id] = {})).n = ta.value;
+  store();
+});
+
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("on");
+  setTimeout(() => t.classList.remove("on"), 1800);
+}
+
+document.getElementById("copy").addEventListener("click", async () => {
+  const lines = ["Slots per period — staging test results"];
+  SECTIONS.forEach(sec => {
+    lines.push("", sec.title);
+    sec.checks.forEach(c => {
+      const st = saved[c.id] || {};
+      const mark = st.v === "pass" ? "PASS" : st.v === "fail" ? "FAIL" : "not run";
+      lines.push(`${c.id} ${mark}${st.n ? " — " + st.n.trim() : ""}`);
+    });
+  });
+  try { await navigator.clipboard.writeText(lines.join("\n")); toast("Results copied"); }
+  catch (e) { toast("Couldn't copy — select the cards instead"); }
+});
+document.getElementById("reset").addEventListener("click", () => {
+  const b = document.getElementById("reset");
+  if (b.dataset.armed) { saved = {}; store(); paint(); b.textContent = "Clear all"; delete b.dataset.armed; toast("Cleared"); return; }
+  b.dataset.armed = "1"; b.textContent = "Tap again to clear";
+  setTimeout(() => { if (b.dataset.armed) { b.textContent = "Clear all"; delete b.dataset.armed; } }, 3000);
+});
+
+paint();
+}
+</script>
+</body>
+</html>

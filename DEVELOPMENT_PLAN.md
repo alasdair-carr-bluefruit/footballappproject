@@ -139,7 +139,7 @@ first, then value × effort. Details for each are in the tier sections further d
     totals that go red on the existing fair-share rule, shown in both flows. Swap picker also
     improved: "Replace <name>" + a "<quarter> · <position>" reminder, bench subs first (Signal-Lime
     accent), then on-pitch rearrange options ordered GK→DEF→MID→ATT. Frontend-only; e2e parity tests.
-11. **Configurable rotations per period (slots per quarter/half) — 🟢 BUILT 2026-12-04 on
+11. **Configurable rotations per period (slots per quarter/half) — ✅ LIVE on `main` 2026-12-04 (Beta; SW v83; owner tested on staging). Built on
     `feat/slots-per-period` → `staging` (owner request 2026-11-29). Do NOT merge to `main` on a
     Friday/Saturday — coaches play at weekends.**
 
@@ -154,7 +154,7 @@ first, then value × effort. Details for each are in the tier sections further d
       preset), so existing matches keep the preset. It stays a **soft** cap (see Lessons).
     - Edit-length-on-finished-match is a separate follow-on, not in this build.
 
-    **Build status (2026-12-04): steps 1–4 done, on `staging` (SW v82), awaiting owner test.**
+    **Build status (2026-12-04): shipped.** Owner ran the staging test plan (`docs/testplans/slots-per-period-staging.html`). Marked **Beta** (Settings switch, setup box, plan readout) and announced as the first What's new slide (`WHATS_NEW_VERSION` 2026-12).
     Engine + API + migration `b6e2c8f4a1d3` + setup-form controls + Settings → Match setup switch +
     plan grid/team-sheet/live-match generalised + e2e parity (`tests/e2e/test_slots_per_period.py`).
     Found along the way:

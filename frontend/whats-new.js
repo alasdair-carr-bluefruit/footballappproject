@@ -10,7 +10,7 @@ import { state, isAssistant } from "./state.js";
 import { showToast } from "./toast.js";
 import { showIntro, DEMOS } from "./intro.js";
 
-export const WHATS_NEW_VERSION = "2026-11";
+export const WHATS_NEW_VERSION = "2026-12";
 const KEY = "gaffer_whats_new";
 
 const chipRow = (band, cls, picks, delay) => `
@@ -20,6 +20,18 @@ const chipRow = (band, cls, picks, delay) => `
   </div>`;
 
 const SLIDES = [
+  {
+    title: "Choose how often you sub",
+    beta: true,
+    body: "Pick 1 to 4 rotations per quarter or half, and how many players can change each time. The plan shows how long each slot lasts.",
+    why: "Not every league subs half-way through a quarter. Set it up the way you really play, so the plan and the minutes in your stats match the game.",
+    where: "Settings → Match setup → Advanced slot management",
+    headOnly: true,
+    demo: `<div class="wn-slots">
+      <div class="size-picker slots-picker"><span class="size-btn">1</span><span class="size-btn">2</span><span class="size-btn active">3</span><span class="size-btn">4</span></div>
+      <p class="slots-readout">6 slots total · 10 min each</p>
+    </div>`,
+  },
   {
     title: "Assistant coaches",
     body: "Bring in a co-coach. They see your plans, and can plan and run matches of their own.",

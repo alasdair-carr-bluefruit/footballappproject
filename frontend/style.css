@@ -4444,3 +4444,5 @@ body:not(.role-assistant) .assistant-only { display: none !important; }
   margin: 0 0 8px;
 }
 .plan-slots-readout { text-align: center; }
+.wn-slots { width: min(260px, 100%); margin: 0 auto; text-align: center; }
+.wn-slots .size-btn { pointer-events: none; }

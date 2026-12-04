@@ -54,12 +54,12 @@ intro: add it to `FIRST_USE` + `INTRO_IDS` (the e2e conftest pre-marks every id 
 the plan/review view (item 10) and finished-match "Player stats" + "Reopen match" (item 12,
 `GET /api/matches/{id}/stats`, `POST /api/matches/{id}/reopen`). SW v81.
 
-**On `staging`, awaiting owner test — configurable slots per period (▶ item 11, branch `feat/slots-per-period`, SW v82, migration `b6e2c8f4a1d3`):**
+**Live (Beta) 2026-12-04 — configurable slots per period (▶ item 11, SW v83, migration `b6e2c8f4a1d3`):**
 behind a team-level Settings switch "Advanced slot management" (`SquadDB.advanced_slots`, off by
 default). On = setup form offers sub points per period (1–4, `slots_per_period`) and a per-match
 sub limit (`mid_period_subs` override, null = preset), with a "N slots total · M min each" readout.
 Keeper and live clock stay per-period. Frontend must read `slotsPerPeriod()`/`isPeriodStart()`
-(`state.js`), never assume 2. Not merged to `main` before a weekend. Findings in DEVELOPMENT_PLAN.md.
+(`state.js`), never assume 2. Announced in What's new (2026-12). Findings in DEVELOPMENT_PLAN.md.
 
 Earlier: the **Refactor Phase (C.1–C.7)** and **Phase D.1 "Review the plan" screen**
 are done; D.2 (tinker undo/redo) was dropped, and D.3 (export revisit) is now Forward

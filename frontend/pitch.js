@@ -422,7 +422,11 @@ function buildPositionGrid(containerEl, md = state.matchData, opts = {}) {
   if (readout) {
     const p = document.createElement("p");
     p.className = "plan-slots-readout";
-    p.textContent = readout;
+    p.textContent = readout + " ";
+    const beta = document.createElement("span");
+    beta.className = "beta-tag";
+    beta.textContent = "Beta";
+    p.appendChild(beta);
     containerEl.appendChild(p);
   }
   for (let start = 0; start < md.slots.length; start += CHUNK) {

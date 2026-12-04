@@ -74,7 +74,7 @@ def test_three_rotations_per_period_end_to_end(advanced_slots, page: Page, flow)
         total, readout = 6, "6 slots total · 5 min each"
 
     expect(page.locator("#screen-review")).to_be_visible()
-    expect(page.locator("#screen-review .plan-slots-readout").first).to_have_text(readout)
+    expect(page.locator("#screen-review .plan-slots-readout").first).to_have_text(f"{readout} Beta")
     # Headers group whole periods: first period is start, then minute marks.
     heads = page.locator("#screen-review .plan-grid .plan-head")
     expect(heads.nth(0)).to_contain_text("start")
