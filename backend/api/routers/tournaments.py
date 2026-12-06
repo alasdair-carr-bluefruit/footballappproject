@@ -40,6 +40,7 @@ from backend.db.repositories import (
     goal_totals_by_match,
     match_counts_by_tournament,
     name_clash_message,
+    plan_response_from_domain,
     player_name_clash,
     rotations_by_match,
 )
@@ -545,6 +546,50 @@ def set_available_players(
         match_service.generate_and_save_rotation(session, db_match, players_db)
 
     return {"updated": len(planned_matches)}
+
+
+class TournamentWithdrawBody(BaseModel):
+    player_id: int
+    preview: bool = False
+    add: bool = False  # True = add back ("they've turned up after all")
+
+
+@router.post("/{tournament_id}/withdraw-player")
+def withdraw_player_from_tournament(
+    tournament_id: int,
+    body: TournamentWithdrawBody,
+    session: Session = Depends(get_session),
+    access: SquadAccess = Depends(plan_access),
+    t: TournamentDB = Depends(editable_tournament),
+) -> dict[str, Any]:
+    """Out (or back) for the rest of the tournament: the minimal-change withdrawal
+    / add-back applied to every match that hasn't kicked off. Matches already
+    under way are left alone (use Injured / Remove there)."""
+    try:
+        results = match_service.repair_tournament(
+            session, tournament_id, body.player_id, add=body.add, save=not body.preview,
+        )
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err)) from err
+    if not results:
+        raise HTTPException(
+            status_code=400,
+            detail="No matches still to play need changing for that player",
+        )
+    if not body.preview:
+        _plans_changed(session, t, access)
+
+    matches = []
+    for m, result, id_to_player in results:
+        plan = (
+            plan_response_from_domain(result.plan, id_to_player) if body.preview
+            else build_plan_response(session, m.id, id_to_player)
+        )
+        response = match_service.rotation_response(m, plan["slots"], plan["warnings"])
+        response["changes"] = result.changes
+        response["fairness_warnings"] = result.fairness
+        matches.append(response)
+    return {"preview": body.preview, "matches": matches}
 
 
 class SetPositionOverridesBody(BaseModel):

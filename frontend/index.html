@@ -1192,6 +1192,10 @@
       <button class="btn btn-next" id="btn-next">Next ▶</button>
     </div>
     <button class="btn btn-recalc-following editor-only" id="btn-recalc-following" hidden>↻ Recalculate rest of match</button>
+    <div class="withdraw-bar editor-only" id="withdraw-bar-pitch" hidden>
+      <button class="btn btn-withdraw" id="btn-withdraw-pitch" type="button">Player unavailable</button>
+      <button class="btn btn-withdraw" id="btn-addback-pitch" type="button">Add a player</button>
+    </div>
     <button class="btn btn-record-og editor-only" id="btn-record-og" hidden>⚽ Own goal (opposition)</button>
     <div id="manual-assign-bar" class="editor-only" hidden>
       <button class="btn-manual-slots" id="btn-manual-slots-pitch">or assign positions manually</button>
@@ -1284,6 +1288,8 @@
     <div class="review-tinker-bar editor-only" id="review-tinker-bar" hidden>
       <button class="btn btn-adjust btn-sm" id="btn-review-tinker" type="button">✎ Tinker</button>
       <span class="edit-mode-badge review-tinker-badge" id="review-tinker-badge">Tinkering</span>
+      <button class="btn btn-withdraw btn-sm" id="btn-review-withdraw" type="button" hidden>Player unavailable</button>
+      <button class="btn btn-withdraw btn-sm" id="btn-review-addback" type="button" hidden>Add a player</button>
     </div>
 
     <div class="review-swap-hint" id="review-swap-hint" hidden></div>
@@ -1310,6 +1316,25 @@
       <p class="swap-subtitle" id="swap-subtitle"></p>
       <ul class="swap-list" id="swap-list"></ul>
       <button class="btn btn-secondary btn-full" id="btn-swap-cancel">Cancel</button>
+    </div>
+  </div>
+
+  <!-- Late withdrawal ("Player unavailable") — pick who's out, preview the few
+       changes, confirm. Top-level for the same reason as the swap picker. -->
+  <div class="swap-overlay" id="withdraw-overlay" hidden>
+    <div class="swap-panel swap-panel-wide">
+      <h3 class="swap-title" id="withdraw-title">Who can't make it?</h3>
+      <p class="swap-subtitle" id="withdraw-subtitle"></p>
+      <div class="withdraw-scope" id="withdraw-scope" hidden>
+        <button type="button" class="withdraw-scope-btn" data-scope="tournament">Rest of the tournament</button>
+        <button type="button" class="withdraw-scope-btn" data-scope="match">This match only</button>
+      </div>
+      <ul class="swap-list" id="withdraw-list"></ul>
+      <div class="form-actions" id="withdraw-actions" hidden>
+        <button class="btn btn-secondary" id="btn-withdraw-back" type="button">Back</button>
+        <button class="btn btn-primary" id="btn-withdraw-confirm" type="button">Take them out</button>
+      </div>
+      <button class="btn btn-secondary btn-full" id="btn-withdraw-cancel" type="button">Cancel</button>
     </div>
   </div>
 

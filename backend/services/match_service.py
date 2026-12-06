@@ -11,13 +11,22 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlmodel import Session
+from sqlmodel import Session, select
 
-from backend.algorithm.rotation_engine import adjust_rotation, generate_rotation
+from backend.algorithm.rotation_engine import (
+    _fairness_value_for,
+    _is_equal_time,
+    _resolve_config,
+    adjust_rotation,
+    generate_rotation,
+)
+from backend.algorithm.withdraw import WithdrawResult, add_back_player, withdraw_player
 from backend.db.models import MatchDB, PlayerDB
 from backend.db.repositories import (
+    get_available_ids,
     get_must_play_players,
     get_plan_slots,
+    get_players,
     get_prior_tournament_slots,
     match_db_to_domain,
     save_rotation,
@@ -268,3 +277,142 @@ def adjust_and_save(
     )
     save_rotation(session, m.id, new_plan, players_db)
     return new_plan, fairness_warnings
+
+
+def addable_players(session: Session, m: MatchDB) -> list[PlayerDB]:
+    """Squad players (and this tournament's guests) not in the match: the ones a
+    coach can add back."""
+    avail = set(get_available_ids(session, m.id))
+    return sorted(
+        (
+            p for p in get_players(session, m.squad_id)
+            if p.id not in avail
+            and p.source_tournament_id in (None, m.tournament_id)
+        ),
+        key=lambda p: p.name.lower(),
+    )
+
+
+def withdraw_from_plan(
+    session: Session, m: MatchDB, player_id: int, *, save: bool,
+    prior_delta: dict[str, int] | None = None,
+) -> tuple[WithdrawResult, dict[int, PlayerDB]]:
+    """Late withdrawal: take one player out of a planned match with the fewest
+    changes (see ``algorithm.withdraw``). Every other assignment — including the
+    coach's tinkering — stays put.
+
+    ``save=False`` is the preview the coach confirms; ``save=True`` persists the
+    repaired plan and drops the player from the match's available set. Returns
+    the result and the id → PlayerDB map of the players in the match afterwards.
+    ``prior_delta`` adjusts the tournament's cross-match counts for other matches
+    changed (but not saved) in the same preview. Raises ``ValueError`` if the
+    player isn't in this match.
+    """
+    return _repair(session, m, player_id, add=False, save=save, prior_delta=prior_delta)
+
+
+def add_back_to_plan(
+    session: Session, m: MatchDB, player_id: int, *, save: bool,
+) -> tuple[WithdrawResult, dict[int, PlayerDB]]:
+    """The reverse of ``withdraw_from_plan``: put a player (back) into a planned
+    match with the fewest changes. Raises ``ValueError`` if they're already in
+    it or aren't in this squad."""
+    return _repair(session, m, player_id, add=True, save=save)
+
+
+def _repair(
+    session: Session, m: MatchDB, player_id: int, *, add: bool, save: bool,
+    prior_delta: dict[str, int] | None = None,
+) -> tuple[WithdrawResult, dict[int, PlayerDB]]:
+    all_players = get_players(session, m.squad_id)
+    avail_ids = set(get_available_ids(session, m.id) or [p.id for p in all_players])
+    if add:
+        if player_id in avail_ids:
+            raise ValueError("That player is already in this match")
+        if player_id not in {p.id for p in addable_players(session, m)}:
+            raise ValueError("That player isn't in this squad")
+        after_ids = avail_ids | {player_id}
+    else:
+        if player_id not in avail_ids:
+            raise ValueError("That player isn't in this match")
+        after_ids = avail_ids - {player_id}
+
+    # Domain players for everyone involved; the plan is rebuilt from the ones
+    # currently in the match.
+    involved = [p for p in all_players if p.id in avail_ids | {player_id}]
+    id_to_player = {p.id: p for p in involved if p.id is not None}
+    match, squad = match_db_to_domain(
+        m, involved, granular=squad_uses_granular(session, m.squad_id),
+    )
+    plan = reconstruct_plan(session, m.id, squad, id_to_player)
+    player = next(p for p in squad.available if p.name == id_to_player[player_id].name)
+    after = [p for p in squad.available if p is not player] if not add else list(squad.available)
+    players_after_db = [p for p in involved if p.id in after_ids]
+
+    must_play = None
+    prior_slots = None
+    if m.tournament_id:
+        must_play = _must_play(session, m, players_after_db, squad)
+        if must_play and not add:
+            must_play = {p for p in must_play if p is not player}
+        prior_slots = _prior_slots_map(session, m, players_after_db, squad) or {}
+        for p in after:
+            prior_slots[p] = prior_slots.get(p, 0) + (prior_delta or {}).get(p.name, 0)
+
+    fairness_value = _fairness_value_for(match)
+    kwargs = dict(
+        fairness_value=fairness_value,
+        equal_time=_is_equal_time(match, fairness_value),
+        share_gk=bool(match.share_gk),
+        granular=match.granular_positions,
+        previous_match_zero_slot_players=must_play,
+    )
+    config = _resolve_config(match)
+    if add:
+        result = add_back_player(  # type: ignore[arg-type]
+            plan, player, after, config, prior_slots=prior_slots, **kwargs,
+        )
+    else:
+        result = withdraw_player(  # type: ignore[arg-type]
+            plan, player, after, config, prior_slots=prior_slots, **kwargs,
+        )
+
+    kept = {pid: p for pid, p in id_to_player.items() if pid in after_ids}
+    if save:
+        save_rotation(session, m.id, result.plan, list(kept.values()))
+        set_available_ids(session, m.id, list(kept))
+    return result, kept
+
+
+def planned_tournament_matches(session: Session, tournament_id: int) -> list[MatchDB]:
+    """Matches in a tournament that haven't kicked off, in playing order."""
+    return list(session.exec(
+        select(MatchDB).where(
+            MatchDB.tournament_id == tournament_id,
+            MatchDB.status == "planned",
+        ).order_by(MatchDB.match_number)  # type: ignore[arg-type]
+    ).all())
+
+
+def repair_tournament(
+    session: Session, tournament_id: int, player_id: int, *, add: bool, save: bool,
+) -> list[tuple[MatchDB, WithdrawResult, dict[int, PlayerDB]]]:
+    """Withdraw (or add back) a player across every not-yet-started match of a
+    tournament that has a plan. Matches they're already out of (or in) are
+    skipped. In a preview, each match's slot changes feed the next match's
+    cross-match counts, so the preview is exactly what saving produces."""
+    out = []
+    delta: dict[str, int] = {}
+    for m in planned_tournament_matches(session, tournament_id):
+        if not get_plan_slots(session, m.id):
+            continue
+        avail = set(get_available_ids(session, m.id))
+        if (player_id in avail) == add:
+            continue
+        result, kept = _repair(
+            session, m, player_id, add=add, save=save, prior_delta=None if save else delta,
+        )
+        for f in result.fairness:
+            delta[f["player"]] = delta.get(f["player"], 0) + f["diff"]
+        out.append((m, result, kept))
+    return out

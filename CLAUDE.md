@@ -61,6 +61,12 @@ sub limit (`mid_period_subs` override, null = preset), with a "N slots total · 
 Keeper and live clock stay per-period. Frontend must read `slotsPerPeriod()`/`isPeriodStart()`
 (`state.js`), never assume 2. Announced in What's new (2026-12). Findings in DEVELOPMENT_PLAN.md.
 
+**Built 2026-12-06 — late withdrawal / add back (▶ item 13):** while tinkering a *planned* match,
+"Player unavailable" / "Add a player" repair the plan in place (`backend/algorithm/withdraw.py`) —
+only the spots that must change move, so tinkering survives; preview → confirm; tournament option
+covers every not-started match. Keeper rule: a real keeper takes goal unless `share_gk` is on.
+Announced in What's new `2026-12b`.
+
 Earlier: the **Refactor Phase (C.1–C.7)** and **Phase D.1 "Review the plan" screen**
 are done; D.2 (tinker undo/redo) was dropped, and D.3 (export revisit) is now Forward
 Roadmap **T3.3**.

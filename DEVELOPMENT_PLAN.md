@@ -264,6 +264,21 @@ first, then value × effort. Details for each are in the tier sections further d
       Integration (`test_matches.py`) + e2e (`test_fulltime_reopen.py`, season+tournament parity).
 
 
+13. **Late withdrawal + add back (minimal-change repair) — built 2026-12-06, via `staging`.** *Coach
+    request: "a plan tinkered the night before, a child calls in sick on the morning."* While
+    tinkering a planned match: **Player unavailable** / **Add a player** (review screen, tournament
+    cards, pitch). The server *repairs* rather than regenerates (`backend/algorithm/withdraw.py`):
+    only the withdrawn child's spots are filled (bench player who's played least → sub limit → picks
+    → continuity); keeper one per period, a real keeper first unless **Rotate keeper?** is on (then
+    fair time first); equal-time plans get a few reported evening-out swaps. Add back: fills short
+    spots, a real keeper reclaims goal, then takes spots from the most-played until the gap ≤ 1
+    (cumulative across a tournament). Every change is previewed before saving (`preview: true`).
+    Tournament: **Rest of the tournament / This match only** (`POST /api/tournaments/{id}/withdraw-player`,
+    every not-started match; preview == saved). Routes: `POST /api/matches/{id}/withdraw-player`,
+    `/add-back-player`, `GET /addable-players`. Planned matches only (live = Injured / Remove).
+    What's new slide (`2026-12b`, replaced "Assistant coaches") + Help FAQ. Sweep of ~1.7k random
+    plans: ~0.6 extra changes per withdrawal, never short / no mid-period keeper change.
+
 ## Backlog (unordered — ▶ Next up says what's next)
 
 ### Growth & content

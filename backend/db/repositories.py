@@ -500,6 +500,22 @@ def _plan_response_from_data(
     return {"slots": slots, "warnings": warnings}
 
 
+def plan_response_from_domain(
+    plan: Any, id_to_player: dict[int, PlayerDB],
+) -> dict[str, Any]:
+    """Render an UNSAVED domain plan (e.g. a withdrawal preview) in the same
+    response shape as ``build_plan_response``."""
+    name_to_id = {p.name: pid for pid, p in id_to_player.items()}
+    slots_data = [
+        {
+            "slot_index": s.slot_index,
+            "lineup": {pos.value: name_to_id[p.name] for pos, p in s.lineup.items()},
+        }
+        for s in plan.slots
+    ]
+    return _plan_response_from_data(slots_data, list(plan.warnings), id_to_player)
+
+
 def build_plan_response(
     session: Session, match_id: int, id_to_player: dict[int, PlayerDB],
 ) -> dict[str, Any]:

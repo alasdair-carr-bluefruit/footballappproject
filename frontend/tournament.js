@@ -884,4 +884,4 @@ document.getElementById("btn-tournament-review").addEventListener("click", () =>
   if (state.activeTournamentId) enterTournamentReview(state.activeTournamentId);
 });
 
-export { loadTournamentHome, loadTournamentLobby };
+export { loadTournamentHome, loadTournamentLobby, enterTournamentReview };

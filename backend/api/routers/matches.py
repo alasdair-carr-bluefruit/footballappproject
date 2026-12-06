@@ -33,6 +33,7 @@ from backend.db.repositories import (
     get_rotation,
     goal_totals_by_match,
     match_db_to_domain,
+    plan_response_from_domain,
     rotations_by_match,
     set_available_ids,
     set_goals,
@@ -859,6 +860,87 @@ def remove_player_from_match(
     response["removed_players"] = removed
     response["fairness_warnings"] = fairness_warnings
     return response
+
+
+class WithdrawPlayerRequest(BaseModel):
+    player_id: int
+    # True = work out the changes and return them without saving (the coach
+    # sees "what will change" and confirms); False = apply and save.
+    preview: bool = False
+
+
+def _repair_match(
+    session: Session, access: SquadAccess, db_match: MatchDB,
+    body: WithdrawPlayerRequest, *, add: bool,
+) -> dict[str, Any]:
+    """Shared body of withdraw-player / add-back-player (planned matches only)."""
+    if db_match.status != "planned":
+        raise HTTPException(
+            status_code=400, detail="The match has started — use Injured / Remove instead",
+        )
+    if not get_rotation(session, db_match.id):
+        raise HTTPException(status_code=400, detail="No rotation exists")
+    repair = match_service.add_back_to_plan if add else match_service.withdraw_from_plan
+    try:
+        result, id_to_player = repair(
+            session, db_match, body.player_id, save=not body.preview,
+        )
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err)) from err
+
+    if body.preview:
+        plan_data = plan_response_from_domain(result.plan, id_to_player)
+    else:
+        plan_changed(session, db_match, access)
+        session.commit()
+        plan_data = build_plan_response(session, db_match.id, id_to_player)
+    response = _rotation_response(db_match, plan_data["slots"], plan_data["warnings"])
+    response["changes"] = result.changes
+    response["fairness_warnings"] = result.fairness
+    response["preview"] = body.preview
+    return response
+
+
+@router.post("/{match_id}/withdraw-player")
+def withdraw_player_from_plan(
+    match_id: int,
+    body: WithdrawPlayerRequest,
+    session: Session = Depends(get_session),
+    access: SquadAccess = Depends(plan_access),
+    db_match: MatchDB = Depends(controlled_match),
+) -> dict[str, Any]:
+    """Late withdrawal before kick-off: take a player out of the plan, filling only
+    the spots they held so the coach's tinkering survives (unlike remove-player,
+    which regenerates every later slot). Planned matches only."""
+    return _repair_match(session, access, db_match, body, add=False)
+
+
+@router.post("/{match_id}/add-back-player")
+def add_back_player_to_plan(
+    match_id: int,
+    body: WithdrawPlayerRequest,
+    session: Session = Depends(get_session),
+    access: SquadAccess = Depends(plan_access),
+    db_match: MatchDB = Depends(controlled_match),
+) -> dict[str, Any]:
+    """"They've turned up after all": put a squad player (back) into a planned
+    match, swapping them in for the most-played children only as far as a fair
+    share — the rest of the plan stays as the coach left it."""
+    return _repair_match(session, access, db_match, body, add=True)
+
+
+@router.get("/{match_id}/addable-players")
+def list_addable_players(
+    match_id: int,
+    session: Session = Depends(get_session),
+    access: SquadAccess = Depends(get_squad_access),
+) -> list[dict[str, Any]]:
+    """Squad players (and this tournament's guests) not in the match."""
+    db_match = owned_match(match_id, access.squad, session)
+    return [
+        {"id": p.id, "name": p.name}
+        for p in match_service.addable_players(session, db_match)
+    ]
 
 
 class ReinstatePlayerRequest(BaseModel):

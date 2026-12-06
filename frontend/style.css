@@ -816,6 +816,41 @@ html, body {
 .btn-recalc-following:active { opacity: 1; }
 .btn-recalc-following[hidden] { display: none; }
 
+/* "Player unavailable" (late withdrawal) — offered while tinkering a planned match. */
+.btn-withdraw {
+  background: transparent;
+  color: var(--chalk);
+  border: 1px solid color-mix(in srgb, var(--chalk) 35%, transparent);
+  border-radius: 6px;
+  font-size: 12px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.withdraw-bar { display: flex; gap: 8px; margin: 8px 0 0; }
+.withdraw-bar[hidden] { display: none; }
+.withdraw-bar .btn-withdraw { flex: 1; padding: 8px 10px; }
+.withdraw-scope { display: flex; gap: 6px; margin: 0 0 10px; }
+.withdraw-scope[hidden] { display: none; }
+.withdraw-scope-btn {
+  flex: 1; font-size: 12px; padding: 6px 8px; border-radius: 999px; cursor: pointer;
+  background: transparent; color: var(--chalk);
+  border: 1px solid color-mix(in srgb, var(--chalk) 30%, transparent);
+}
+.withdraw-scope-btn.active { background: var(--matchday); color: var(--on-accent); border-color: var(--matchday); }
+.withdraw-match-head {
+  cursor: default; font-size: 12px; font-weight: 700; letter-spacing: 0.04em;
+  text-transform: uppercase; color: var(--text-dim); background: transparent; padding: 8px 2px 2px;
+}
+.btn-withdraw[hidden] { display: none; }
+.withdraw-change { cursor: default; flex-wrap: wrap; }
+.withdraw-change .withdraw-when {
+  font-size: 11px; font-weight: 700; letter-spacing: 0.04em;
+  color: var(--text-dim); min-width: 72px;
+}
+.withdraw-change .withdraw-what { flex: 1; }
+.withdraw-note { cursor: default; font-size: 13px; color: var(--text-dim); }
+.withdraw-note.withdraw-warn { color: var(--trophy-amber); }
+
 /* Live own-goal quick-record — same full-width outlined pill as the recalc button. */
 .btn-record-og {
   display: block;

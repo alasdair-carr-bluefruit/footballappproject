@@ -123,6 +123,11 @@ export const api = {
   updateProgress:    (id, slot, status) => request(`/matches/${id}/progress`, { method: "POST", body: { current_slot: slot, ...(status ? { status } : {}) } }),
   removePlayer:      (id, playerId, fromSlot) => request(`/matches/${id}/remove-player`, { method: "POST", body: { player_id: playerId, from_slot: fromSlot } }),
   reinstatePlayer:   (id, playerId) => request(`/matches/${id}/reinstate-player`, { method: "POST", body: { player_id: playerId } }),
+  withdrawPlayer:    (id, playerId, preview) => request(`/matches/${id}/withdraw-player`, { method: "POST", body: { player_id: playerId, preview: !!preview } }),
+  addBackPlayer:     (id, playerId, preview) => request(`/matches/${id}/add-back-player`, { method: "POST", body: { player_id: playerId, preview: !!preview } }),
+  addablePlayers:    (id) => request(`/matches/${id}/addable-players`),
+  tournamentWithdraw: (tid, playerId, { add = false, preview = false } = {}) =>
+    request(`/tournaments/${tid}/withdraw-player`, { method: "POST", body: { player_id: playerId, add, preview } }),
   deleteMatch:       (id) => request(`/matches/${id}`,          { method: "DELETE" }),
   // Matchday control + server clock, and the head coach's plan actions
   takeControl:       (id) => request(`/matches/${id}/take-control`, { method: "POST" }),

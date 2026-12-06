@@ -269,3 +269,101 @@ def test_tournament_review_all_plans_stacks_a_grid_per_match(seeded_squad, page:
     expect(page.locator("#screen-review")).to_be_visible()
     expect(page.locator("#review-actions-single")).to_be_visible()
     expect(page.locator("#btn-review-start")).to_be_visible()
+
+
+@pytest.mark.parametrize("flow", ["season", "tournament"])
+def test_review_player_unavailable_withdraws_with_preview(seeded_squad, page: Page, flow):
+    """Late withdrawal: while tinkering, "Player unavailable" → pick a player →
+    a preview of the few changes → confirm. The player is gone from the plan and
+    the overlay closes. Parity across both flows."""
+    _NAV[flow](page, seeded_squad)
+    expect(page.locator("#screen-review")).to_be_visible()
+    expect(page.locator("#btn-review-withdraw")).to_be_hidden()
+    page.click("#btn-review-tinker")
+    page.click("#btn-review-withdraw")
+
+    overlay = page.locator("#withdraw-overlay")
+    expect(overlay).to_be_visible()
+    first = overlay.locator(".swap-item .swap-name").first
+    name = first.inner_text().strip()
+    first.click()
+    expect(page.locator("#withdraw-title")).to_contain_text(f"{name} can't make it")
+    expect(overlay.locator(".withdraw-change")).not_to_have_count(0)
+    page.click("#btn-withdraw-confirm")
+    expect(overlay).to_be_hidden()
+    expect(page.locator("#toast, .toast").first).to_contain_text(f"{name} taken out")
+
+    # Gone from the per-player counts strip (one chip per player in the plan).
+    chips = page.locator("#review-grid .plan-count-chip")
+    expect(chips.first).to_be_visible()
+    chip_names = [c.inner_text().rsplit(" ", 1)[0].strip() for c in chips.all()]
+    assert name not in chip_names, chip_names
+
+
+@pytest.mark.parametrize("flow", ["season", "tournament"])
+def test_review_add_back_after_withdrawal(seeded_squad, page: Page, flow):
+    """"Add a player" offers whoever isn't in the match; picking the child just
+    taken out previews their way back in and puts them back in the plan."""
+    _NAV[flow](page, seeded_squad)
+    page.click("#btn-review-tinker")
+    page.click("#btn-review-withdraw")
+    overlay = page.locator("#withdraw-overlay")
+    first = overlay.locator(".swap-item .swap-name").first
+    name = first.inner_text().strip()
+    first.click()
+    if flow == "tournament":
+        # Defaults to the rest of the tournament; the coach can narrow it.
+        expect(page.locator("#withdraw-scope")).to_be_visible()
+        expect(page.locator('#withdraw-scope [data-scope="tournament"].active')).to_be_visible()
+        expect(overlay.locator(".withdraw-match-head")).not_to_have_count(0)
+        page.click('#withdraw-scope [data-scope="match"]')
+        expect(overlay.locator(".withdraw-match-head")).to_have_count(0)
+    else:
+        expect(page.locator("#withdraw-scope")).to_be_hidden()
+    expect(overlay.locator(".withdraw-change")).not_to_have_count(0)
+    page.click("#btn-withdraw-confirm")
+    expect(overlay).to_be_hidden()
+
+    page.click("#btn-review-addback")
+    expect(overlay).to_be_visible()
+    expect(page.locator("#withdraw-title")).to_contain_text("playing after all")
+    overlay.locator(".swap-item .swap-name", has_text=name).click()
+    expect(page.locator("#withdraw-title")).to_contain_text(f"{name} is playing")
+    page.click("#btn-withdraw-confirm")
+    expect(overlay).to_be_hidden()
+    chips = page.locator("#review-grid .plan-count-chip")
+    chip_names = [c.inner_text().rsplit(" ", 1)[0].strip() for c in chips.all()]
+    assert name in chip_names, chip_names
+
+
+def test_tournament_all_plans_card_withdraw_for_rest_of_day(seeded_squad, page: Page):
+    """From a card on 'Review all plans', "Player unavailable" for the rest of the
+    tournament takes the child out of every card's plan."""
+    page.goto(seeded_squad + "/")
+    page.click("#btn-tournament-mode")
+    page.click("#btn-new-tournament")
+    page.fill("#tournament-name-input", "Cup Withdraw")
+    page.click("#btn-create-tournament")
+    page.click("#btn-generate-all-matches")
+    page.click("#btn-tournament-review")
+    cards = page.locator("#review-grid .review-card")
+    expect(cards.first).to_be_visible()
+    card = cards.first
+    expect(card.locator(".review-withdraw-btn")).to_be_hidden()
+    card.locator(".review-tinker-btn").click()
+    card.locator(".review-withdraw-btn").click()
+
+    overlay = page.locator("#withdraw-overlay")
+    first = overlay.locator(".swap-item .swap-name").first
+    name = first.inner_text().strip()
+    first.click()
+    expect(page.locator('#withdraw-scope [data-scope="tournament"].active')).to_be_visible()
+    expect(overlay.locator(".withdraw-match-head")).not_to_have_count(0)
+    page.click("#btn-withdraw-confirm")
+    expect(overlay).to_be_hidden()
+
+    expect(cards.first.locator(".plan-count-chip").first).to_be_visible()
+    for i in range(cards.count()):
+        chips = cards.nth(i).locator(".plan-count-chip")
+        names = [c.inner_text().rsplit(" ", 1)[0].strip() for c in chips.all()]
+        assert name not in names, (i, names)

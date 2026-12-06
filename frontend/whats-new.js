@@ -8,9 +8,9 @@
 // To announce a new batch: add slides at the top of SLIDES and bump the version.
 import { state, isAssistant } from "./state.js";
 import { showToast } from "./toast.js";
-import { showIntro, DEMOS } from "./intro.js";
+import { showIntro, DEMOS, coin, crossfade } from "./intro.js";
 
-export const WHATS_NEW_VERSION = "2026-12";
+export const WHATS_NEW_VERSION = "2026-12b";
 const KEY = "gaffer_whats_new";
 
 const chipRow = (band, cls, picks, delay) => `
@@ -20,6 +20,16 @@ const chipRow = (band, cls, picks, delay) => `
   </div>`;
 
 const SLIDES = [
+  {
+    title: "Someone can't make it?",
+    body: "Tap Tinker on your plan, then Player unavailable. Only their spots change, and you see every change before it's saved. Turned up after all? Add a player puts them back in.",
+    why: "You've spent time getting the plan right. A late text on match morning shouldn't undo it, or mean starting again.",
+    where: "Plan → Tinker → Player unavailable",
+    demo: `<div class="in-col">
+      <div class="wn-pitch in-tinker">${coin("Ben", "in-dashed")}${crossfade(coin("Cal", "in-dashed"), coin("Eve", "in-dashed demo-coin-alt"))}${coin("Dan", "in-dashed")}</div>
+      <span class="in-toast in-late">1 change. Nothing else moves.</span>
+    </div>`,
+  },
   {
     title: "Choose how often you sub",
     beta: true,
@@ -31,14 +41,6 @@ const SLIDES = [
       <div class="size-picker slots-picker"><span class="size-btn">1</span><span class="size-btn">2</span><span class="size-btn active">3</span><span class="size-btn">4</span></div>
       <p class="slots-readout">6 slots total · 10 min each</p>
     </div>`,
-  },
-  {
-    title: "Assistant coaches",
-    body: "Bring in a co-coach. They see your plans, and can plan and run matches of their own.",
-    why: "Matchday is easier with two of you, and whoever is running the game can do it from their own phone.",
-    where: "Settings → Assistant coaches",
-    headOnly: true,
-    demo: DEMOS.handover(),
   },
   {
     title: "Add your other teams",

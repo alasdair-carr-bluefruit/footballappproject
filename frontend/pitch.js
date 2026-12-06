@@ -1,7 +1,7 @@
 import { api, setLostControlHandler } from "./api.js";
 import { state, refreshShirtNumbers, displayPos, can, setPlanEditable, picksAllow, picksLabel, posType, slotsPerPeriod, isPeriodStart, slotsReadout } from "./state.js";
 import { loadHome } from "./season.js";
-import { loadTournamentLobby } from "./tournament.js";
+import { loadTournamentLobby, enterTournamentReview } from "./tournament.js";
 import { showToast, withSaveToast } from "./toast.js";
 import { renderReviewMark } from "./plan-owner.js";
 import { maybeIntro } from "./intros.js";
@@ -994,6 +994,9 @@ function render() {
   // not on the final slot — nothing follows it).
   document.getElementById("btn-recalc-following").hidden =
     !state.editMode || state.manualRotationMode || isLastSlot;
+  // "Player unavailable" (late withdrawal): while tinkering a plan before kick-off.
+  document.getElementById("withdraw-bar-pitch").hidden =
+    !state.editMode || state.manualRotationMode || state.matchStarted;
 
   // Live "Own goal (opposition)" quick-record — same gate as per-player goals
   // (match started, viewing the live period or a finished match being edited).
@@ -1073,6 +1076,7 @@ function renderReport() {
   }
   document.getElementById("btn-adjust").hidden = true;
   document.getElementById("btn-recalc-following").hidden = true;
+  document.getElementById("withdraw-bar-pitch").hidden = true;
   document.getElementById("btn-record-og").hidden = true;
   // End Match bar: hidden on the report. The report's own "End Match" (btn-next)
   // is the primary end action here; the bar's button is the live-pitch "end early"
@@ -1323,6 +1327,8 @@ function renderReview() {
   tinkerBar.hidden = !canTinker;
   document.getElementById("btn-review-tinker").textContent = editable ? "Done" : "✎ Tinker";
   document.getElementById("review-tinker-badge").classList.toggle("visible", editable);
+  document.getElementById("btn-review-withdraw").hidden = !editable;
+  document.getElementById("btn-review-addback").hidden = !editable;
 
   const grid = document.getElementById("review-grid");
   grid.classList.toggle("tinkering", editable);
@@ -1390,6 +1396,8 @@ function buildReviewCard(md, { title, onOpen }) {
       <span class="review-card-title">${title}</span>
       <div class="review-card-actions">
         ${canTinker ? `<button class="btn btn-sm btn-adjust review-tinker-btn" type="button">✎ Tinker</button>` : ""}
+        ${canTinker ? `<button class="btn btn-withdraw btn-sm review-withdraw-btn" type="button" hidden>Player unavailable</button>
+          <button class="btn btn-withdraw btn-sm review-addback-btn" type="button" hidden>Add a player</button>` : ""}
         <button class="btn btn-sm btn-secondary review-open-btn" type="button">Open ▶</button>
       </div>
     </div>
@@ -1444,6 +1452,9 @@ function buildReviewCard(md, { title, onOpen }) {
     }
     const tbtn = card.querySelector(".review-tinker-btn");
     if (tbtn) tbtn.textContent = editing ? "Done" : "✎ Tinker";
+    const planned = (md.match.status || "planned") === "planned";
+    card.querySelectorAll(".review-withdraw-btn, .review-addback-btn")
+      .forEach(b => { b.hidden = !editing || !planned; });
   }
 
   if (canTinker) {
@@ -1454,6 +1465,8 @@ function buildReviewCard(md, { title, onOpen }) {
       if (!editing) showToast("Sorted. Plan updated.");
     });
   }
+  card.querySelector(".review-withdraw-btn")?.addEventListener("click", () => openWithdrawPicker(ctx, "out"));
+  card.querySelector(".review-addback-btn")?.addEventListener("click", () => openWithdrawPicker(ctx, "in"));
   card.querySelector(".review-open-btn").addEventListener("click", onOpen);
   paint();
   return card;
@@ -2200,6 +2213,256 @@ document.getElementById("btn-recalc-following").addEventListener("click", async 
     statusEl.hidden = true;
     alert("Could not recalculate: " + err.message);
   }
+});
+
+// ── Late withdrawal / add back ─────────────────────────────────────────────────
+// "Player unavailable": a child calls in sick on the morning, after the coach has
+// tinkered the plan. "Add a player": they turn up after all (or someone extra
+// does). Instead of regenerating (which would throw the tinkering away), the
+// server changes only the spots it must. The coach sees exactly what will change
+// first. In a tournament the change can cover every match still to play.
+const withdrawFlow = { ctx: null, mode: "out", player: null, scope: "match", res: null };
+
+function planPlayers(md) {
+  const byId = new Map();
+  md.slots.forEach(s => {
+    Object.values(s.lineup).forEach(p => p && byId.set(p.id, p));
+    (s.bench || []).forEach(p => byId.set(p.id, p));
+  });
+  return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function closeWithdraw() {
+  document.getElementById("withdraw-overlay").hidden = true;
+  Object.assign(withdrawFlow, { ctx: null, player: null, res: null });
+}
+
+async function openWithdrawPicker(ctx, mode = "out") {
+  if (!can("edit_plan")) return;
+  Object.assign(withdrawFlow, {
+    ctx, mode, player: null, res: null,
+    scope: ctx.md.match.tournament_id ? "tournament" : "match",
+  });
+  const out = mode === "out";
+  document.getElementById("withdraw-title").textContent =
+    out ? "Who can't make it?" : "Who's playing after all?";
+  document.getElementById("withdraw-subtitle").textContent = out
+    ? "Only their spots change. The rest of your plan stays as it is."
+    : "They take over a few spots from whoever plays most. The rest of your plan stays as it is.";
+  document.getElementById("withdraw-actions").hidden = true;
+  document.getElementById("withdraw-scope").hidden = true;
+  const list = document.getElementById("withdraw-list");
+  list.innerHTML = "";
+  document.getElementById("withdraw-overlay").hidden = false;
+
+  let people;
+  if (out) {
+    people = planPlayers(ctx.md);
+  } else {
+    list.innerHTML = `<li class="swap-item withdraw-note">Loading the squad…</li>`;
+    try {
+      people = await api.addablePlayers(ctx.matchId);
+    } catch (err) {
+      closeWithdraw();
+      alert("Could not load the squad: " + err.message);
+      return;
+    }
+    if (withdrawFlow.ctx !== ctx) return;
+    list.innerHTML = "";
+    if (!people.length) {
+      list.innerHTML = `<li class="swap-item withdraw-note">Everyone in the squad is already in this match.</li>`;
+      return;
+    }
+  }
+  people.forEach(p => {
+    const li = document.createElement("li");
+    li.className = "swap-item";
+    const n = out ? slotCountForPlayer(p.name, ctx.md) : null;
+    li.innerHTML = `<span class="swap-name"></span><span class="swap-pos">${
+      n == null ? "" : `${n} slot${n !== 1 ? "s" : ""}`}</span>`;
+    li.querySelector(".swap-name").textContent = p.name;
+    li.addEventListener("click", () => { withdrawFlow.player = p; previewWithdraw(); });
+    list.appendChild(li);
+  });
+}
+
+function describeWithdrawChange(c, who) {
+  const pos = displayPos(c.position);
+  switch (c.reason) {
+    case "keeper":
+      if (c.from_position) return `${c.player_in} goes in goal (moves from ${displayPos(c.from_position)})`;
+      if (c.player_out && c.player_out !== who) return `${c.player_in} goes in goal, ${c.player_out} comes off`;
+      return `${c.player_in} goes in goal`;
+    case "balance":
+      return `${c.player_in} on for ${c.player_out} at ${pos}, to keep game time even`;
+    case "share":
+      return `${c.player_in} plays ${pos} instead of ${c.player_out}`;
+    case "fill":
+      return c.from_position === "GK"
+        ? `${c.player_in} comes out of goal to play ${pos}`
+        : `${c.player_in} plays ${pos} (you were a player short)`;
+    default:  // cover
+      if (!c.player_in) return `${pos}: nobody left on the bench, so you play one short`;
+      if (c.from_position === "GK") return `${c.player_in} comes out of goal to play ${pos}`;
+      return `${c.player_in} plays ${pos}`;
+  }
+}
+
+function matchHeading(m) {
+  const n = m.match_number ? `Match ${m.match_number}` : "Match";
+  return m.opponent ? `${n} · vs ${m.opponent}` : n;
+}
+
+function renderWithdrawChanges(list, block, md, who, { heading = null } = {}) {
+  if (heading) {
+    const h = document.createElement("li");
+    h.className = "swap-item withdraw-match-head";
+    h.textContent = heading;
+    list.appendChild(h);
+  }
+  block.changes.forEach(c => {
+    const li = document.createElement("li");
+    li.className = "swap-item withdraw-change";
+    li.innerHTML = `<span class="withdraw-when"></span><span class="withdraw-what"></span>`;
+    li.querySelector(".withdraw-when").textContent = slotSwapLabel(c.slot_index, md);
+    li.querySelector(".withdraw-what").textContent = describeWithdrawChange(c, who);
+    list.appendChild(li);
+  });
+  if (!block.changes.length) {
+    const li = document.createElement("li");
+    li.className = "swap-item withdraw-note";
+    li.textContent = `No changes. ${who} starts on the bench, as game time is already even.`;
+    list.appendChild(li);
+  }
+  const gains = (block.fairness_warnings || []).filter(f => f.diff !== 0);
+  if (gains.length) {
+    const li = document.createElement("li");
+    li.className = "swap-item withdraw-note";
+    li.textContent = "Game time: " + gains.map(f => `${f.player} ${f.before} → ${f.after}`).join(", ");
+    list.appendChild(li);
+  }
+  if ((block.warnings || []).some(w => w.startsWith("Not enough players"))) {
+    const li = document.createElement("li");
+    li.className = "swap-item withdraw-note withdraw-warn";
+    li.textContent = "You'll be a player short at times. Everyone else is already on the pitch.";
+    list.appendChild(li);
+  }
+}
+
+function requestWithdraw(preview) {
+  const { ctx, mode, player, scope } = withdrawFlow;
+  const add = mode === "in";
+  if (scope === "tournament") {
+    return api.tournamentWithdraw(ctx.md.match.tournament_id, player.id, { add, preview });
+  }
+  return add ? api.addBackPlayer(ctx.matchId, player.id, preview)
+    : api.withdrawPlayer(ctx.matchId, player.id, preview);
+}
+
+async function previewWithdraw() {
+  const { ctx, player, mode, scope } = withdrawFlow;
+  if (!ctx || !player) return;
+  const list = document.getElementById("withdraw-list");
+  list.innerHTML = `<li class="swap-item withdraw-note">Working out the changes…</li>`;
+  document.getElementById("withdraw-actions").hidden = true;
+  const scopeEl = document.getElementById("withdraw-scope");
+  scopeEl.hidden = !ctx.md.match.tournament_id;
+  scopeEl.querySelectorAll(".withdraw-scope-btn").forEach(b =>
+    b.classList.toggle("active", b.dataset.scope === scope));
+
+  let res;
+  try {
+    res = await requestWithdraw(true);
+  } catch (err) {
+    if (scope === "tournament" && /No matches still to play/.test(err.message)) {
+      withdrawFlow.scope = "match";  // only this match needs it
+      previewWithdraw();
+      return;
+    }
+    closeWithdraw();
+    alert("Could not work out the changes: " + err.message);
+    return;
+  }
+  if (withdrawFlow.ctx !== ctx || withdrawFlow.player !== player || withdrawFlow.scope !== scope) return;
+  withdrawFlow.res = res;
+
+  const out = mode === "out";
+  document.getElementById("withdraw-title").textContent =
+    out ? `${player.name} can't make it` : `${player.name} is playing`;
+  list.innerHTML = "";
+  if (scope === "tournament") {
+    const n = res.matches.length;
+    document.getElementById("withdraw-subtitle").textContent =
+      `${n} match${n !== 1 ? "es" : ""} still to play. Nothing else moves.`;
+    res.matches.forEach(m =>
+      renderWithdrawChanges(list, m, m, player.name, { heading: matchHeading(m.match) }));
+  } else {
+    const n = res.changes.length;
+    document.getElementById("withdraw-subtitle").textContent =
+      `${n} change${n !== 1 ? "s" : ""} to your plan. Nothing else moves.`;
+    renderWithdrawChanges(list, res, ctx.md, player.name);
+  }
+  document.getElementById("btn-withdraw-confirm").textContent =
+    out ? "Take them out" : "Add them";
+  document.getElementById("withdraw-actions").hidden = false;
+}
+
+document.querySelectorAll("#withdraw-scope .withdraw-scope-btn").forEach(btn =>
+  btn.addEventListener("click", () => {
+    if (!withdrawFlow.player || withdrawFlow.scope === btn.dataset.scope) return;
+    withdrawFlow.scope = btn.dataset.scope;
+    previewWithdraw();
+  }));
+
+document.getElementById("btn-withdraw-confirm").addEventListener("click", async () => {
+  const { ctx, player, mode, scope } = withdrawFlow;
+  if (!ctx || !player) return;
+  const btn = document.getElementById("btn-withdraw-confirm");
+  btn.disabled = true;
+  try {
+    const res = await requestWithdraw(false);
+    closeWithdraw();
+    // This match's new plan: the single response, or its entry in the tournament's.
+    const mine = scope === "tournament"
+      ? res.matches.find(m => m.match.id === ctx.matchId) : res;
+    if (mine) {
+      ctx.md.slots = mine.slots;
+      ctx.md.warnings = mine.warnings;
+      ctx.md.tinkered = true;
+      [...new Set(mine.changes.map(c => c.slot_index))].forEach(i => ctx.onEdited?.(i));
+    }
+    if (scope === "tournament" && state.reviewMode === "tournament-all"
+        && document.getElementById("screen-review").offsetParent !== null) {
+      enterTournamentReview(ctx.md.match.tournament_id);  // every card changed
+    } else {
+      ctx.rerender();
+    }
+    const n = scope === "tournament" ? res.matches.length : null;
+    const where = n ? ` from ${n} match${n !== 1 ? "es" : ""}` : "";
+    showToast(mode === "out"
+      ? `${player.name} taken out${where}. The rest is as you left it.`
+      : `${player.name} added${n ? ` to ${n} match${n !== 1 ? "es" : ""}` : ""}. The rest is as you left it.`);
+  } catch (err) {
+    alert("Could not save the change: " + err.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+document.getElementById("btn-withdraw-back").addEventListener("click", () => {
+  if (withdrawFlow.ctx) openWithdrawPicker(withdrawFlow.ctx, withdrawFlow.mode);
+});
+document.getElementById("btn-withdraw-cancel").addEventListener("click", closeWithdraw);
+document.getElementById("btn-withdraw-pitch").addEventListener("click", () => {
+  if (state.matchData) openWithdrawPicker(pitchSwapCtx(), "out");
+});
+document.getElementById("btn-addback-pitch").addEventListener("click", () => {
+  if (state.matchData) openWithdrawPicker(pitchSwapCtx(), "in");
+});
+document.getElementById("btn-review-withdraw").addEventListener("click", () => {
+  if (state.matchData) openWithdrawPicker(reviewSwapCtx(), "out");
+});
+document.getElementById("btn-review-addback").addEventListener("click", () => {
+  if (state.matchData) openWithdrawPicker(reviewSwapCtx(), "in");
 });
 
 document.getElementById("btn-swap-cancel").addEventListener("click", () => {
