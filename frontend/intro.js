@@ -93,7 +93,7 @@ export const DEMOS = {
         <span class="wn-check"></span><span class="wn-name">Ava</span>
         <span class="wn-chips"><span class="wn-chip">Unavailable</span><span class="wn-chip wn-chip-rested">Rested</span></span>
       </div>
-      <span class="wn-owed">10′ owed next match</span>
+      <span class="wn-owed">Season Stats: −10′</span>
     </div>`,
   remembers: (from = "Last match", to = "New match") => `<div class="wn-cards">
       <div class="wn-card"><small>${from}</small><span class="wn-pill">7v7 · 4 × 12.5′</span></div>

@@ -198,7 +198,8 @@ def test_injury_sub_keeps_rest_of_lineup(seeded_squad, page: Page, flow):
 
 
 def test_rested_player_shows_as_owed_next_time(seeded_squad, page: Page):
-    """Untick → Rested; once that match is played, next week's picker shows time owed."""
+    """Untick → Rested; once that match is played, Season Stats shows the time owed
+    (and the planning screens stay clean — owner 2026-12-04)."""
     import httpx
 
     page.goto(seeded_squad + "/")
@@ -220,9 +221,15 @@ def test_rested_player_shows_as_owed_next_time(seeded_squad, page: Page):
         mid = api.get("/api/matches/").json()[0]["id"]
         api.post(f"/api/matches/{mid}/progress", json={"current_slot": 7, "status": "completed"})
     page.click("#btn-review-back")
+    page.click("#btn-go-stats")
+    row = page.locator("#stats-list .stats-row", has_text=name)
+    expect(row.locator(".stats-behind")).to_contain_text("′")
+    row.click()
+    expect(page.locator("#history-totals .stats-behind")).to_contain_text("′")
+    expect(page.locator("#history-totals")).to_contain_text("rested 1×")
+
+    page.click("#btn-history-back")
+    page.click("#btn-stats-back")
     page.click("#btn-go-new-match")
     page.click("#btn-select-players")
-    row = page.locator("#avail-list .avail-item", has_text=name)
-    expect(row.locator(".avail-owed")).to_contain_text("owed")
-    page.click("#btn-generate")
-    expect(page.locator("#review-owed")).to_contain_text(name)
+    expect(page.locator("#avail-list")).not_to_contain_text("owed")

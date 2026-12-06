@@ -1754,6 +1754,19 @@ html, body {
   text-align: center;
 }
 
+.stats-behind {
+  color: var(--amber);
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+.stats-row .stats-level { color: var(--text-dim); }
+.history-balance-note {
+  margin: 0 0 12px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
 .stats-row-tap {
   cursor: pointer;
 }
@@ -1794,6 +1807,8 @@ html, body {
   font-weight: 700;
   color: var(--white);
 }
+
+.history-stat-val.stats-behind { color: var(--amber); }
 
 .history-stat-lbl {
   font-size: 11px;
@@ -3770,21 +3785,6 @@ html, body {
   min-width: 80px;
 }
 
-.review-owed {
-  margin: 0 16px 8px;
-  padding: 8px 12px;
-  border-radius: 8px;
-  background: rgba(255,255,255,0.05);
-  color: var(--text-dim);
-  font-size: 13px;
-}
-.avail-owed {
-  margin-left: auto;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--amber);
-  font-family: var(--font-display);
-}
 .avail-reason {
   display: inline-flex;
   gap: 4px;

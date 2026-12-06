@@ -61,7 +61,7 @@ slot put), one LIVE marker, Next starts the next period once its clock has run, 
 - **Rested vs unavailable:** unticking a player on the season picker offers Unavailable
   (default) / Rested. Rested is stored (`match_rested`, migration `b8e2f4a6c9d1`).
   `GET /api/matches/stats/owed` gives the advisory "N′ owed" per player, from finished Equal-play season
-  matches. It shows on the picker and the review screen. The engine is untouched. Tournaments don't have it (one-day event).
+  matches. It shows on Season Stats ("Balance" column + player-history tile); moved off the picker and review screen 2026-12-04 (owner: felt naggy while planning). The engine is untouched. Tournaments don't have it (one-day event).
 - **DEF not special:** migration `a3d7c1e9f4b2` clears `def_restricted`; "No DEF" badge removed.
 - **Keeper only? asked explicitly** when only GK is ticked.
 - **Housekeeping:** `render.yaml` / `Procfile` deleted; `feat/multi-user`, `feature/v0.4-ui`,

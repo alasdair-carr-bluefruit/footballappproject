@@ -1364,22 +1364,6 @@ function renderReview() {
     || state.lockedSlots.size > 0
     || !!state.manualRotationMode;
   renderPlanFlags(document.getElementById("review-warning"), flags, { tinkered });
-  renderOwedNote(match);
-}
-
-// Advisory season fairness (never automatic): before kick-off of a season match,
-// name the players in this plan who are behind from earlier matches (rested, or
-// short-changed), so the coach can tinker more time their way if they choose.
-function renderOwedNote(match) {
-  const el = document.getElementById("review-owed");
-  const inPlan = new Set(state.matchData.slots.flatMap(sl =>
-    [...Object.values(sl.lineup), ...(sl.bench || [])].map(p => p.name)));
-  const owed = (!match.tournament_id && !state.matchStarted ? state.owedTime || [] : [])
-    .filter(o => inPlan.has(o.name));
-  el.hidden = owed.length === 0;
-  if (!owed.length) return;
-  el.textContent = `Owed time from earlier matches: ${owed.map(o => `${o.name} ${o.owed_mins}′`).join(" · ")}. `
-    + "Tinker to give them more if you like.";
 }
 
 // Hands the current review screen's plan(s) to the Share button. Both flows call

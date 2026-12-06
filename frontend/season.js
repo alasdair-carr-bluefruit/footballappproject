@@ -222,19 +222,10 @@ document.getElementById("btn-select-players").addEventListener("click", async ()
     max_subs: seasonMaxSubs(),
   };
 
-  const [players, owed] = await Promise.all([
-    api.getPlayers().catch(() => []),
-    api.getOwedTime().catch(() => []),
-  ]);
-  state.owedTime = owed;
-  const owedById = Object.fromEntries(owed.map(o => [o.player_id, o]));
+  const players = await api.getPlayers().catch(() => []);
   const list = document.getElementById("avail-list");
   list.innerHTML = "";
   players.forEach(p => {
-    const o = owedById[p.id];
-    const owedTag = o
-      ? `<span class="avail-owed" title="Behind their fair share across earlier matches${o.rested ? ` (rested ${o.rested}×)` : ""}">${o.owed_mins}′ owed</span>`
-      : "";
     const li = document.createElement("li");
     li.className = "avail-item";
     li.innerHTML = `
@@ -245,7 +236,6 @@ document.getElementById("btn-select-players").addEventListener("click", async ()
           <button type="button" class="reason-chip active" data-reason="unavailable">Unavailable</button>
           <button type="button" class="reason-chip" data-reason="rested">Rested</button>
         </span>
-        ${owedTag}
       </label>
     `;
     list.appendChild(li);
@@ -256,7 +246,7 @@ document.getElementById("btn-select-players").addEventListener("click", async ()
 });
 
 // Not coming → why? Unavailable (ill, away) owes nothing later; Rested (the
-// coach's choice) is owed time in later matches — see "N′ owed".
+// coach's choice) is owed time in later matches — see Season Stats "Balance".
 document.getElementById("avail-list").addEventListener("change", e => {
   const cb = e.target.closest('input[type="checkbox"]');
   if (!cb) return;
@@ -375,7 +365,11 @@ async function loadStats() {
   list.innerHTML = "<li class='loading'>Loading…</li>";
   document.getElementById("btn-export-stats").hidden = true;
 
-  const stats = await api.getSeasonStats().catch(() => []);
+  const [stats, owed] = await Promise.all([
+    api.getSeasonStats().catch(() => []),
+    api.getOwedTime().catch(() => []),
+  ]);
+  const owedById = Object.fromEntries(owed.map(o => [o.player_id, o]));
   list.innerHTML = "";
 
   if (stats.length === 0) {
@@ -391,6 +385,7 @@ async function loadStats() {
     <span class="stats-col">Matches</span>
     <span class="stats-col">Slots</span>
     <span class="stats-col">Goals</span>
+    <span class="stats-col" title="Minutes behind their fair share across finished Equal-play matches">Balance</span>
   `;
   list.appendChild(header);
 
@@ -402,17 +397,28 @@ async function loadStats() {
       <span class="stats-col">${s.matches_available}</span>
       <span class="stats-col">${s.slots_played}</span>
       <span class="stats-col">${s.goals || "–"}</span>
+      ${balanceCell(owedById[s.id])}
       <span class="stats-chevron">›</span>
     `;
-    li.addEventListener("click", () => loadPlayerHistory(s.id, s.name));
+    li.addEventListener("click", () => loadPlayerHistory(s.id, s.name, owedById[s.id]));
     list.appendChild(li);
   });
+}
+
+// Advisory season fairness (never automatic, owner 2026-11-24): minutes a player
+// is behind their fair share across finished Equal-play season matches (rested
+// players count, unavailable ones don't). Lives here, not on the planning
+// screens (owner 2026-12-04): a look back, not a nag while picking a team.
+function balanceCell(o) {
+  return o
+    ? `<span class="stats-col stats-behind">−${o.owed_mins}′</span>`
+    : `<span class="stats-col stats-level" title="Level: at their fair share">–</span>`;
 }
 
 // ── Player history screen ─────────────────────────────────────────────────────
 document.getElementById("btn-history-back").addEventListener("click", loadStats);
 
-async function loadPlayerHistory(playerId, playerName) {
+async function loadPlayerHistory(playerId, playerName, owed = null) {
   showScreen("screen-player-history");
   document.getElementById("history-player-name").textContent = playerName;
   document.getElementById("history-totals").innerHTML = "<div class='loading'>Loading…</div>";
@@ -435,7 +441,9 @@ async function loadPlayerHistory(playerId, playerName) {
       <div class="history-stat"><span class="history-stat-val">${t.matches_available}</span><span class="history-stat-lbl">Matches</span></div>
       <div class="history-stat"><span class="history-stat-val">${t.slots_played}</span><span class="history-stat-lbl">Slots</span></div>
       <div class="history-stat"><span class="history-stat-val">${t.goals}</span><span class="history-stat-lbl">Goals</span></div>
+      <div class="history-stat"><span class="history-stat-val${owed ? " stats-behind" : ""}">${owed ? `−${owed.owed_mins}′` : "Level"}</span><span class="history-stat-lbl">Balance</span></div>
     </div>
+    ${owed ? `<p class="history-balance-note">Behind their fair share across earlier matches${owed.rested ? `, rested ${owed.rested}×` : ""}. Tinker more time their way next match if you like.</p>` : ""}
     ${posHtml ? `<div class="history-pos-row">${posHtml}</div>` : ""}
   `;
 
