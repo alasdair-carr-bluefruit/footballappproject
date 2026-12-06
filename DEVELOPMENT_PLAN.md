@@ -264,7 +264,7 @@ first, then value × effort. Details for each are in the tier sections further d
       Integration (`test_matches.py`) + e2e (`test_fulltime_reopen.py`, season+tournament parity).
 
 
-13. **Late withdrawal + add back (minimal-change repair) — built 2026-12-06, via `staging`.** *Coach
+13. **Late withdrawal + add back (minimal-change repair) — ✅ LIVE on `main` 2026-12-06 (SW v84, via staging).** *Coach
     request: "a plan tinkered the night before, a child calls in sick on the morning."* While
     tinkering a planned match: **Player unavailable** / **Add a player** (review screen, tournament
     cards, pitch). The server *repairs* rather than regenerates (`backend/algorithm/withdraw.py`):
